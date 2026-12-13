@@ -1,0 +1,614 @@
+'use strict';
+/* =====================================================================
+   AYVO Shop – HTTP-Anwendung (ohne Zusatzpakete)
+   Öffentlich:  /            Shop (Startseite, Store, Produkte, Warenkorb, Kasse ...)
+                /api/...     Shop-Daten, Preis prüfen, Bestellung absenden
+   Geschützt:   /team        Team-Panel
+                /api/team/.. nur mit gültiger Sitzung + CSRF-Token
+   ===================================================================== */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const Pricing = require('./pricing');
+const auth = require('./auth');
+const V = require('./validate');
+const Pay = require('./payments');
+
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const MAX_UPLOAD = 8 * 1024 * 1024;
+const SITE_PAGES = /^\/($|store(\/[\w-]+)?$|produkt\/[\w-]+$|warenkorb$|kasse$|bestellung\/[\w-]+$|ueber-ayvo$|hilfe$|kontakt$|suche$|rechtliches\/[\w-]+$)/;
+
+function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log }) {
+  const secureCookie = baseUrl.startsWith('https');
+  const loginLimiter = auth.createLimiter({ max: 5, windowMs: 15 * 60e3 });
+  const globalLoginLimiter = auth.createLimiter({ max: 30, windowMs: 15 * 60e3 });
+  const orderLimiter = auth.createLimiter({ max: 10, windowMs: 60 * 60e3 });
+  const contactLimiter = auth.createLimiter({ max: 5, windowMs: 60 * 60e3 });
+  const now = () => new Date().toISOString();
+
+  /* ---------------- Helfer ---------------- */
+  function headers(extra = {}) {
+    return {
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      ...extra,
+    };
+  }
+  function json(res, status, data, extra = {}) {
+    res.writeHead(status, headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }));
+    res.end(JSON.stringify(data));
+  }
+  const fail = (res, status, error, extra) => json(res, status, { error }, extra);
+  function readBody(req, limit = 1e6) {
+    return new Promise((resolve, reject) => {
+      const chunks = []; let size = 0;
+      req.on('data', c => { size += c.length; if (size > limit) { reject(new V.BadRequest('Anfrage ist zu groß.', 413)); req.destroy(); } else chunks.push(c); });
+      req.on('end', () => resolve(Buffer.concat(chunks)));
+      req.on('error', reject);
+    });
+  }
+  async function readJson(req) {
+    if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new V.BadRequest('JSON erwartet.', 415);
+    const buf = await readBody(req);
+    try { return buf.length ? JSON.parse(buf.toString('utf8')) : {}; } catch { throw new V.BadRequest('Ungültiges JSON.'); }
+  }
+  const cookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+  const ip = req => req.socket.remoteAddress || 'unknown';
+  const audit = (d, user, action, detail, ref = null) => { d.audit.push({ at: now(), user, action, detail, ref }); if (d.audit.length > 2000) d.audit.splice(0, d.audit.length - 2000); };
+  const sessionCookie = (token, maxAge) => `ayvo_team=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secureCookie ? '; Secure' : ''}`;
+
+  /* ---------------- Öffentliche Darstellung ---------------- */
+  const mediaUrl = id => { const m = db.data.media.find(x => x.id === id); return m ? `/uploads/${m.file}` : null; };
+  function publicProduct(p) {
+    const cat = db.data.categories.find(c => c.id === p.categoryId);
+    return {
+      id: p.id, slug: p.slug, name: p.name, short: p.short, description: p.description, price: p.price, comparePrice: p.comparePrice, currency: p.currency,
+      category: cat ? { id: cat.id, name: cat.name, slug: cat.slug } : null, availability: p.availability,
+      inStock: p.stock == null ? null : p.stock > 0, lowStock: p.stock != null && p.stock > 0 && p.stock <= 5,
+      images: p.images.map(im => ({ url: mediaUrl(im.mediaId), alt: im.alt || p.name })).filter(i => i.url),
+      features: p.features, specs: p.specs, inBox: p.inBox, faq: p.faq, related: p.related, groups: p.groups, visual: p.visual,
+      seoTitle: p.seoTitle, seoDescription: p.seoDescription, devData: p.devData,
+    };
+  }
+  const isBuyable = p => p.status === 'published' && p.availability !== 'out_of_stock' && p.availability !== 'coming_soon' && (p.stock == null || p.stock > 0);
+  const publishedProducts = () => db.data.products.filter(p => p.status === 'published');
+  function publicSettings() {
+    const s = db.data.settings;
+    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: s.legal, home: publicHome() };
+  }
+  const HOME_SLOTS = ['hero', 'system', 'lifestyle'];
+  const HOME_NAMES = { hero: 'Startseite: Titelbild', system: 'Startseite: Das AYVO System', lifestyle: 'Startseite: Lifestyle-Bild' };
+  function publicHome() {
+    const h = db.data.home || {};
+    return Object.fromEntries(HOME_SLOTS.map(k => { const x = h[k] || {}; return [k, { ...x, image: x.mediaId ? mediaUrl(x.mediaId) : null }]; }));
+  }
+  const homeUses = id => HOME_SLOTS.filter(k => db.data.home?.[k]?.mediaId === id).map(k => ({ id: 'home-' + k, name: HOME_NAMES[k] }));
+
+  /* Warenkorb prüfen: Preise IMMER vom Server */
+  function quoteCart(items) {
+    items = V.arr(items, 50, 'Warenkorb');
+    const lines = []; const problems = [];
+    for (const it of items) {
+      const p = db.data.products.find(x => x.id === String(it.productId));
+      const qty = Math.floor(Number(it.qty));
+      if (!p || p.status !== 'published') { problems.push({ key: it.key, error: 'Dieses Produkt ist nicht mehr erhältlich.' }); continue; }
+      if (!(qty >= 1 && qty <= 10)) { problems.push({ key: it.key, error: 'Menge muss zwischen 1 und 10 liegen.' }); continue; }
+      if (!isBuyable(p)) { problems.push({ key: it.key, error: `${p.name} ist zurzeit nicht verfügbar.` }); continue; }
+      if (p.stock != null && qty > p.stock) { problems.push({ key: it.key, error: `Von ${p.name} sind nur noch ${p.stock} Stück da.` }); continue; }
+      const q = Pricing.quote(p, it.selection);
+      if (!q.ok) { problems.push({ key: it.key, error: `${p.name}: ${q.errors.join(' ')}` }); continue; }
+      lines.push({ key: Pricing.lineKey(p.id, q.selection), productId: p.id, slug: p.slug, name: p.name, visual: p.visual, image: p.images[0] ? mediaUrl(p.images[0].mediaId) : null, selection: q.selection, options: q.lines, base: q.base, unit: q.unit, qty, total: Pricing.round(q.unit * qty) });
+    }
+    const subtotal = Pricing.round(lines.reduce((s, l) => s + l.total, 0));
+    return { lines, problems, subtotal };
+  }
+
+  /* ---------------- Statische Dateien ---------------- */
+  function serveFile(res, file, { cache = 'no-cache', transform } = {}) {
+    fs.readFile(file, (err, buf) => {
+      if (err) return notFound(res);
+      const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+      const body = transform ? transform(buf.toString('utf8')) : buf;
+      res.writeHead(200, headers({ 'Content-Type': type, 'Cache-Control': cache }));
+      res.end(body);
+    });
+  }
+  function notFound(res) {
+    res.writeHead(404, headers({ 'Content-Type': 'text/html; charset=utf-8' }));
+    res.end('<!doctype html><meta charset="utf-8"><title>Nicht gefunden – AYVO</title><body style="font-family:system-ui;padding:60px;text-align:center"><h1>Seite nicht gefunden</h1><p><a href="/">Zurück zu AYVO</a></p>');
+  }
+  const escHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* Seitentitel und Beschreibung für Suchmaschinen und Link-Vorschauen */
+  function seoFor(pathname) {
+    let title = 'AYVO – Dein Zuhause. Auf einen Blick.';
+    let desc = 'AYVO ist das Smart-Home-System mit zentralem Bildschirm. Entdecke das AYVO Smart-Home-Display und passendes Zubehör.';
+    const m = pathname.match(/^\/produkt\/([\w-]+)/);
+    if (m) {
+      const p = publishedProducts().find(x => x.slug === m[1]);
+      if (p) { title = (p.seoTitle || p.name) + ' – AYVO'; desc = p.seoDescription || p.short || desc; }
+    } else if (pathname.startsWith('/store')) title = 'Store – AYVO';
+    else if (pathname === '/warenkorb') title = 'Warenkorb – AYVO';
+    else if (pathname === '/kasse') title = 'Kasse – AYVO';
+    else if (pathname === '/ueber-ayvo') title = 'Über AYVO';
+    else if (pathname === '/hilfe') title = 'Hilfe & FAQ – AYVO';
+    else if (pathname === '/kontakt') title = 'Kontakt – AYVO';
+    return html => html.replace('<title>AYVO</title>', `<title>${escHtml(title)}</title>`)
+      .replace('<!--SEO-->', `<meta name="description" content="${escHtml(desc)}">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:type" content="website">\n<meta property="og:site_name" content="AYVO">`);
+  }
+
+  /* ---------------- Team-Absicherung ---------------- */
+  function requireTeam(req, res, { allowMustChange = false } = {}) {
+    const token = cookies(req).ayvo_team;
+    const s = auth.getSession(db, token);
+    if (!s) { fail(res, 401, 'Bitte melde dich an.'); return null; }
+    if (req.method !== 'GET' && req.headers['x-ayvo-csrf'] !== s.session.csrf) { fail(res, 403, 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden.'); return null; }
+    if (s.user.mustChangePassword && !allowMustChange) { fail(res, 403, 'Bitte ändere zuerst das Start-Passwort.'); return null; }
+    return { ...s, token };
+  }
+
+  /* =====================================================================
+     ROUTER
+     ===================================================================== */
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://x');
+    const p = url.pathname;
+    const M = req.method;
+    try {
+      /* ---------- Öffentliche API ---------- */
+      if (p === '/api/health') return json(res, 200, { ok: true, ayvo: true });
+      if (p === '/api/settings' && M === 'GET') return json(res, 200, publicSettings());
+      if (p === '/api/categories' && M === 'GET') {
+        const counts = {}; publishedProducts().forEach(x => { counts[x.categoryId] = (counts[x.categoryId] || 0) + 1; });
+        return json(res, 200, db.data.categories.filter(c => c.published).sort((a, b) => a.sort - b.sort).map(c => ({ id: c.id, name: c.name, slug: c.slug, description: c.description, image: c.imageMediaId ? mediaUrl(c.imageMediaId) : null, count: counts[c.id] || 0 })));
+      }
+      if (p === '/api/products' && M === 'GET') {
+        const q = (url.searchParams.get('q') || '').toLowerCase().trim();
+        let list = publishedProducts().map(publicProduct);
+        if (q) list = list.filter(x => [x.name, x.short, x.description, x.category?.name].join(' ').toLowerCase().includes(q));
+        return json(res, 200, list);
+      }
+      let m;
+      if ((m = p.match(/^\/api\/products\/([\w-]+)$/)) && M === 'GET') {
+        let prod = publishedProducts().find(x => x.slug === m[1] || x.id === m[1]);
+        // Vorschau für Entwürfe: nur mit gültiger Team-Sitzung
+        if (!prod && url.searchParams.get('preview') === '1' && auth.getSession(db, cookies(req).ayvo_team)) prod = db.data.products.find(x => x.slug === m[1] || x.id === m[1]);
+        return prod ? json(res, 200, { ...publicProduct(prod), preview: prod.status !== 'published' }) : fail(res, 404, 'Produkt nicht gefunden.');
+      }
+      if (p === '/api/cart/quote' && M === 'POST') {
+        const body = await readJson(req);
+        return json(res, 200, quoteCart(body.items));
+      }
+      if (p === '/api/orders' && M === 'POST') return await createOrder(req, res);
+      if ((m = p.match(/^\/api\/orders\/([\w-]+)$/)) && M === 'GET') {
+        // Bestätigungsseite: nur mit geheimem Abruf-Token aus der Bestellung
+        const o = db.data.orders.find(x => x.number === m[1]);
+        const t = url.searchParams.get('t') || '';
+        if (!o || !o.viewToken || t.length !== o.viewToken.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(o.viewToken))) return fail(res, 404, 'Bestellung nicht gefunden.');
+        return json(res, 200, { number: o.number, createdAt: o.createdAt, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, paymentStatus: o.paymentStatus, status: o.status, firstName: o.customer.firstName, type: o.type || 'anfrage', paymentMethod: o.paymentMethod || 'anfrage', paymentLabel: o.paymentLabel || 'Unverbindliche Anfrage', bank: o.bank || null });
+      }
+      if (p === '/api/contact' && M === 'POST') {
+        if (contactLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.');
+        const b = await readJson(req);
+        if (b.website) return json(res, 200, { ok: true }); // Spam-Falle
+        const msg = { id: crypto.randomUUID(), at: now(), name: V.str(b.name, 100, { required: true, name: 'Name' }), email: V.email(b.email), message: V.str(b.message, 3000, { required: true, name: 'Nachricht' }), read: false };
+        contactLimiter.hit(ip(req));
+        db.tx(d => { d.messages.unshift(msg); d.messages = d.messages.slice(0, 500); });
+        return json(res, 200, { ok: true });
+      }
+
+      /* ---------- Team: Login / Logout / Ich ---------- */
+      if (p === '/api/team/login' && M === 'POST') {
+        const key = ip(req);
+        if (loginLimiter.blocked(key) || globalLoginLimiter.blocked('all')) return fail(res, 429, `Zu viele Fehlversuche. Bitte in ${Math.ceil(loginLimiter.retryAfter(key) / 60) || 15} Minuten erneut versuchen.`, { 'Retry-After': String(loginLimiter.retryAfter(key) || 900) });
+        const b = await readJson(req);
+        const user = db.data.users[0];
+        if (!user) return fail(res, 503, 'Der Team-Zugang ist noch nicht eingerichtet. Siehe README: INITIAL_TEAM_PASSWORD.');
+        const ok = auth.verifyPassword(String(b.password || ''), user.passwordHash);
+        if (!ok) {
+          loginLimiter.hit(key); globalLoginLimiter.hit('all');
+          db.tx(d => audit(d, 'unbekannt', 'login.fehlgeschlagen', `IP ${key}`));
+          await new Promise(r => setTimeout(r, 400));
+          return fail(res, 401, 'Das Passwort ist falsch.');
+        }
+        loginLimiter.reset(key);
+        const { token, csrf } = auth.createSession(db, user.id);
+        db.tx(d => audit(d, user.username, 'login', 'Angemeldet'));
+        return json(res, 200, { ok: true, csrf, mustChangePassword: user.mustChangePassword }, { 'Set-Cookie': sessionCookie(token, auth.SESSION_HOURS * 3600) });
+      }
+      if (p === '/api/team/logout' && M === 'POST') {
+        const s = requireTeam(req, res, { allowMustChange: true }); if (!s) return;
+        auth.destroySession(db, s.token);
+        return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) });
+      }
+      if (p === '/api/team/me' && M === 'GET') {
+        const s = auth.getSession(db, cookies(req).ayvo_team);
+        if (!s) return json(res, 200, { loggedIn: false, setupDone: db.data.users.length > 0 });
+        return json(res, 200, { loggedIn: true, csrf: s.session.csrf, mustChangePassword: s.user.mustChangePassword, username: s.user.username, role: s.user.role });
+      }
+      if (p === '/api/team/password' && M === 'POST') {
+        const s = requireTeam(req, res, { allowMustChange: true }); if (!s) return;
+        const key = 'pw:' + ip(req);
+        if (loginLimiter.blocked(key)) return fail(res, 429, 'Zu viele Fehlversuche. Bitte später erneut versuchen.');
+        const b = await readJson(req);
+        if (!auth.verifyPassword(String(b.current || ''), s.user.passwordHash)) { loginLimiter.hit(key); return fail(res, 400, 'Das aktuelle Passwort ist falsch.'); }
+        if (String(b.next) !== String(b.confirm)) return fail(res, 400, 'Die neuen Passwörter stimmen nicht überein.');
+        const probs = auth.passwordProblems(b.next);
+        if (probs.length) return fail(res, 400, 'Das neue Passwort braucht ' + probs.join(' und ') + '.');
+        if (auth.verifyPassword(String(b.next), s.user.passwordHash)) return fail(res, 400, 'Das neue Passwort muss sich vom alten unterscheiden.');
+        db.tx(d => {
+          const u = d.users.find(x => x.id === s.user.id);
+          u.passwordHash = auth.hashPassword(String(b.next)); u.mustChangePassword = false; u.passwordChangedAt = now();
+          audit(d, u.username, 'passwort.geaendert', 'Team-Passwort geändert, andere Sitzungen beendet');
+        });
+        auth.destroyAllSessions(db, s.user.id, s.token);   // alle anderen Geräte abmelden
+        return json(res, 200, { ok: true });
+      }
+      if (p === '/api/team/sessions/logout-all' && M === 'POST') {
+        const s = requireTeam(req, res); if (!s) return;
+        auth.destroyAllSessions(db, s.user.id, s.token);
+        db.tx(d => audit(d, s.user.username, 'sitzungen.beendet', 'Alle anderen Sitzungen beendet'));
+        return json(res, 200, { ok: true });
+      }
+
+      /* ---------- Team: geschützte API ---------- */
+      if (p.startsWith('/api/team/')) {
+        const s = requireTeam(req, res); if (!s) return;
+        return await teamApi(req, res, url, s);
+      }
+      if (p.startsWith('/api/')) return fail(res, 404, 'Nicht gefunden.');
+
+      /* ---------- Dateien ---------- */
+      if (M !== 'GET' && M !== 'HEAD') return fail(res, 405, 'Methode nicht erlaubt.');
+      if ((m = p.match(/^\/uploads\/([\w-]+\.(?:jpg|png|webp))$/))) return serveFile(res, path.join(db.uploadsDir, m[1]), { cache: 'public, max-age=31536000, immutable' });
+      if (p === '/shared/pricing.js') return serveFile(res, path.join(__dirname, 'pricing.js'));
+      if (p === '/team' || p === '/team/') return serveFile(res, path.join(PUBLIC_DIR, 'team', 'index.html'));
+      if (p.startsWith('/team/') || p.startsWith('/assets/') || p.startsWith('/vendor/')) {
+        const file = path.normalize(path.join(PUBLIC_DIR, p));
+        if (!file.startsWith(PUBLIC_DIR + path.sep)) return notFound(res);
+        return serveFile(res, file, { cache: p.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache' });
+      }
+      if (p === '/favicon.ico') return serveFile(res, path.join(PUBLIC_DIR, 'assets', 'favicon.svg'));
+      if (SITE_PAGES.test(p)) return serveFile(res, path.join(PUBLIC_DIR, 'index.html'), { transform: seoFor(p) });
+      return notFound(res);
+    } catch (e) {
+      if (e instanceof V.BadRequest) return fail(res, e.status, e.message);
+      log('Fehler:', e && e.stack || e);
+      return fail(res, 500, 'Da ist etwas schiefgelaufen. Bitte versuche es erneut.');
+    }
+  }
+
+  /* =====================================================================
+     BESTELLUNG (Anfrage) – Preise werden hier neu berechnet
+     ===================================================================== */
+  async function createOrder(req, res) {
+    if (orderLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Bestellungen in kurzer Zeit. Bitte später erneut versuchen.');
+    const b = await readJson(req);
+    const key = V.str(b.idempotencyKey, 80, { required: true, name: 'Bestell-Schlüssel' });
+    const dup = db.data.orders.find(o => o.idempotencyKey === key);
+    if (dup) return json(res, 200, { number: dup.number, viewToken: dup.viewToken, duplicate: true }); // doppeltes Absenden
+
+    if (!b.acceptTerms) throw new V.BadRequest('Bitte bestätige die Hinweise zur Anfrage.');
+    const c = b.customer || {};
+    const customer = {
+      firstName: V.str(c.firstName, 80, { required: true, name: 'Vorname' }),
+      lastName: V.str(c.lastName, 80, { required: true, name: 'Nachname' }),
+      email: V.email(c.email),
+      phone: V.str(c.phone, 40, { name: 'Telefon' }),
+    };
+    const addr = (a, name) => ({
+      street: V.str(a?.street, 120, { required: true, name: `${name}: Straße` }),
+      zip: V.str(a?.zip, 12, { required: true, name: `${name}: PLZ` }),
+      city: V.str(a?.city, 80, { required: true, name: `${name}: Ort` }),
+      country: V.str(a?.country || 'Deutschland', 60, { name: `${name}: Land` }),
+      company: V.str(a?.company, 100, { name: `${name}: Firma` }),
+    });
+    const billing = addr(b.billing, 'Rechnungsadresse');
+    const shippingAddress = b.shippingSame !== false ? null : addr(b.shippingAddress, 'Lieferadresse');
+    const method = db.data.settings.shippingMethods.find(x => x.id === b.shippingMethod);
+    if (!method) throw new V.BadRequest('Bitte eine Versandart wählen.');
+    const note = V.str(b.note, 1000, { name: 'Anmerkung' });
+    const payMethod = b.paymentMethod || Pay.availableMethods(db.data.payment)[0];
+    if (!Pay.availableMethods(db.data.payment).includes(payMethod)) throw new V.BadRequest('Diese Zahlungsart ist nicht verfügbar. Bitte eine andere wählen.');
+    const provider = Pay.METHOD_INFO[payMethod];
+    const bankSnap = payMethod === 'vorkasse' ? Pay.publicMethods(db.data.payment).find(x => x.id === 'vorkasse').bank : null;
+
+    const cart = quoteCart(b.items);
+    if (cart.problems.length) return json(res, 409, { error: 'Dein Warenkorb hat sich geändert. Bitte prüfe ihn noch einmal.', problems: cart.problems });
+    if (!cart.lines.length) throw new V.BadRequest('Dein Warenkorb ist leer.');
+    // Preis-Check: Hat der Browser einen anderen Gesamtpreis gesehen? Dann nicht still weitermachen.
+    const shipping = Pricing.shippingCost(method, cart.subtotal);
+    const total = Pricing.round(cart.subtotal + shipping);
+    if (b.expectedTotal != null && Math.abs(Number(b.expectedTotal) - total) > 0.005) return json(res, 409, { error: 'Die Preise haben sich geändert. Bitte prüfe deine Bestellung noch einmal.', total });
+
+    let order;
+    db.tx(d => {
+      // Lagerbestand prüfen und abziehen (in derselben Transaktion)
+      for (const l of cart.lines) {
+        const prod = d.products.find(x => x.id === l.productId);
+        if (prod.stock != null) {
+          const want = cart.lines.filter(x => x.productId === prod.id).reduce((s, x) => s + x.qty, 0);
+          if (want > prod.stock) throw new V.BadRequest(`Von ${prod.name} sind nur noch ${prod.stock} Stück da.`, 409);
+        }
+      }
+      for (const l of cart.lines) { const prod = d.products.find(x => x.id === l.productId); if (prod.stock != null) prod.stock -= l.qty; }
+      d.counters.order += 1;
+      const number = `AY-${new Date().getFullYear()}-${String(d.counters.order).padStart(5, '0')}`;
+      order = {
+        id: crypto.randomUUID(), number, idempotencyKey: key, viewToken: crypto.randomBytes(18).toString('base64url'), createdAt: now(), updatedAt: now(),
+        type: provider.orderType, customer, billing, shippingAddress, shippingMethod: { id: method.id, label: method.label },
+        items: cart.lines.map(l => ({ productId: l.productId, name: l.name, options: l.options, base: l.base, unit: l.unit, qty: l.qty, total: l.total })),
+        subtotal: cart.subtotal, shipping, total, currency: 'EUR', vatRate: d.settings.vatRate,
+        paymentMethod: payMethod, paymentLabel: provider.label, bank: bankSnap, paymentStatus: provider.initialPaymentStatus, status: 'neu', note,
+        history: [{ at: now(), by: 'Kunde', change: payMethod === 'vorkasse' ? 'Bestellung eingegangen (Vorkasse, Zahlung offen)' : 'Anfrage eingegangen' }],
+      };
+      d.orders.unshift(order);
+      audit(d, 'shop', 'bestellung.neu', `${payMethod === 'vorkasse' ? 'Bestellung (Vorkasse)' : 'Anfrage'} ${number} eingegangen (${total.toFixed(2)} €)`, order.id);
+    });
+    orderLimiter.hit(ip(req));
+    return json(res, 201, { number: order.number, viewToken: order.viewToken });
+  }
+
+  /* =====================================================================
+     TEAM-API
+     ===================================================================== */
+  async function teamApi(req, res, url, s) {
+    const p = url.pathname.slice('/api/team'.length);
+    const M = req.method;
+    const who = s.user.username;
+    let m;
+
+    /* --- Übersicht --- */
+    if (p === '/dashboard' && M === 'GET') {
+      const d = db.data;
+      const orders = d.orders.filter(o => o.status !== 'storniert');
+      return json(res, 200, {
+        published: d.products.filter(x => x.status === 'published').length,
+        drafts: d.products.filter(x => x.status === 'draft').length,
+        archived: d.products.filter(x => x.status === 'archived').length,
+        orders: d.orders.length,
+        newOrders: d.orders.filter(o => o.status === 'neu').length,
+        volume: Pricing.round(orders.reduce((a, o) => a + o.total, 0)),
+        paid: Pricing.round(orders.filter(o => o.paymentStatus === 'bezahlt').reduce((a, o) => a + o.total, 0)),
+        openPayments: orders.filter(o => o.paymentStatus === 'offen').length,
+        openAmount: Pricing.round(orders.filter(o => o.paymentStatus === 'offen').reduce((a, o) => a + o.total, 0)),
+        paymentAvailable: Pay.availableMethods(d.payment).map(k => Pay.METHOD_INFO[k].label),
+        lowStock: d.products.filter(x => x.stock != null && x.stock <= 5).map(x => ({ id: x.id, name: x.name, stock: x.stock })),
+        unreadMessages: d.messages.filter(x => !x.read).length,
+        devProducts: d.products.filter(x => x.devData).length,
+        recentOrders: d.orders.slice(0, 5).map(o => ({ id: o.id, number: o.number, createdAt: o.createdAt, total: o.total, status: o.status, paymentStatus: o.paymentStatus, name: o.customer.firstName + ' ' + o.customer.lastName })),
+      });
+    }
+
+    /* --- Produkte --- */
+    if (p === '/products' && M === 'GET') return json(res, 200, db.data.products.map(x => ({ ...x, imageUrls: x.images.map(i => mediaUrl(i.mediaId)) })));
+    if (p === '/products' && M === 'POST') {
+      const b = await readJson(req);
+      const clean = V.cleanProduct({ status: 'draft', ...b }, { db });
+      const prod = { id: crypto.randomUUID(), createdAt: now(), updatedAt: now(), ...clean };
+      db.tx(d => { d.products.push(prod); audit(d, who, 'produkt.neu', `„${prod.name}“ angelegt`, prod.id); });
+      return json(res, 201, prod);
+    }
+    if ((m = p.match(/^\/products\/([\w-]+)$/))) {
+      const prod = db.data.products.find(x => x.id === m[1]);
+      if (!prod) return fail(res, 404, 'Produkt nicht gefunden.');
+      if (M === 'GET') return json(res, 200, { ...prod, imageUrls: prod.images.map(i => mediaUrl(i.mediaId)) });
+      if (M === 'PUT') {
+        const b = await readJson(req);
+        if (b.updatedAt && b.updatedAt !== prod.updatedAt) return fail(res, 409, 'Jemand hat dieses Produkt inzwischen geändert. Bitte neu laden.');
+        const clean = V.cleanProduct(b, { db, existing: prod });
+        const statusChanged = clean.status !== prod.status;
+        db.tx(d => {
+          const x = d.products.find(y => y.id === prod.id);
+          Object.assign(x, clean, { updatedAt: now() });
+          audit(d, who, statusChanged ? 'produkt.status' : 'produkt.geaendert', statusChanged ? `„${x.name}“ → ${clean.status}` : `„${x.name}“ gespeichert`, x.id);
+        });
+        return json(res, 200, db.data.products.find(y => y.id === prod.id));
+      }
+      if (M === 'DELETE') {
+        db.tx(d => {
+          d.products = d.products.filter(y => y.id !== prod.id);
+          d.products.forEach(y => { y.related = y.related.filter(r => r !== prod.id); });
+          audit(d, who, 'produkt.geloescht', `„${prod.name}“ gelöscht`, prod.id);
+        });
+        return json(res, 200, { ok: true });
+      }
+    }
+    if ((m = p.match(/^\/products\/([\w-]+)\/duplicate$/)) && M === 'POST') {
+      const prod = db.data.products.find(x => x.id === m[1]);
+      if (!prod) return fail(res, 404, 'Produkt nicht gefunden.');
+      const copy = JSON.parse(JSON.stringify(prod));
+      // neue IDs für Gruppen/Optionen, Abhängigkeiten umschreiben
+      const map = {};
+      copy.groups.forEach(g => { g.id = crypto.randomUUID(); g.options.forEach(o => { const n = crypto.randomUUID(); map[o.id] = n; o.id = n; }); });
+      copy.groups.forEach(g => g.options.forEach(o => { o.requires = o.requires.map(r => map[r]).filter(Boolean); }));
+      let slug = prod.slug + '-kopie'; let i = 2; while (db.data.products.some(x => x.slug === slug)) slug = `${prod.slug}-kopie-${i++}`;
+      Object.assign(copy, { id: crypto.randomUUID(), name: prod.name + ' (Kopie)', slug, status: 'draft', createdAt: now(), updatedAt: now() });
+      db.tx(d => { d.products.push(copy); audit(d, who, 'produkt.dupliziert', `„${prod.name}“ dupliziert`, copy.id); });
+      return json(res, 201, copy);
+    }
+
+    /* --- Kategorien --- */
+    if (p === '/categories' && M === 'GET') return json(res, 200, db.data.categories.slice().sort((a, b) => a.sort - b.sort).map(c => ({ ...c, productCount: db.data.products.filter(x => x.categoryId === c.id).length, imageUrl: c.imageMediaId ? mediaUrl(c.imageMediaId) : null })));
+    if (p === '/categories' && M === 'POST') {
+      const b = await readJson(req);
+      const c = { id: crypto.randomUUID(), createdAt: now(), updatedAt: now(), ...V.cleanCategory(b, { db }) };
+      db.tx(d => { d.categories.push(c); audit(d, who, 'kategorie.neu', `„${c.name}“ angelegt`, c.id); });
+      return json(res, 201, c);
+    }
+    if ((m = p.match(/^\/categories\/([\w-]+)$/))) {
+      const c = db.data.categories.find(x => x.id === m[1]);
+      if (!c) return fail(res, 404, 'Kategorie nicht gefunden.');
+      if (M === 'PUT') {
+        const b = await readJson(req);
+        const clean = V.cleanCategory(b, { db, existing: c });
+        db.tx(d => { Object.assign(d.categories.find(x => x.id === c.id), clean, { updatedAt: now() }); audit(d, who, 'kategorie.geaendert', `„${clean.name}“ gespeichert`, c.id); });
+        return json(res, 200, db.data.categories.find(x => x.id === c.id));
+      }
+      if (M === 'DELETE') {
+        const moveTo = url.searchParams.get('moveTo');
+        const assigned = db.data.products.filter(x => x.categoryId === c.id);
+        if (assigned.length && !moveTo) return fail(res, 409, `In dieser Kategorie sind noch ${assigned.length} Produkte. Wähle eine neue Kategorie für sie.`);
+        if (moveTo && (moveTo === c.id || !db.data.categories.some(x => x.id === moveTo))) return fail(res, 400, 'Ziel-Kategorie ist ungültig.');
+        db.tx(d => {
+          d.products.forEach(x => { if (x.categoryId === c.id) x.categoryId = moveTo; });
+          d.categories = d.categories.filter(x => x.id !== c.id);
+          audit(d, who, 'kategorie.geloescht', `„${c.name}“ gelöscht${assigned.length ? `, ${assigned.length} Produkte verschoben` : ''}`, c.id);
+        });
+        return json(res, 200, { ok: true });
+      }
+    }
+
+    /* --- Medien / Bilder --- */
+    if (p === '/media' && M === 'GET') {
+      return json(res, 200, db.data.media.map(x => ({ ...x, url: `/uploads/${x.file}`, usedBy: db.data.products.filter(pr => pr.images.some(i => i.mediaId === x.id)).map(pr => ({ id: pr.id, name: pr.name })).concat(homeUses(x.id)) })));
+    }
+    if (p === '/media' && M === 'POST') {
+      const type = String(req.headers['content-type'] || '').split(';')[0];
+      if (!IMAGE_TYPES[type]) return fail(res, 415, 'Ungültiges Dateiformat. Erlaubt sind JPG, PNG und WebP.');
+      const len = Number(req.headers['content-length'] || 0);
+      if (len > MAX_UPLOAD) return fail(res, 413, 'Das Bild ist zu groß (max. 8 MB).');
+      const buf = await readBody(req, MAX_UPLOAD);
+      if (!buf.length) return fail(res, 400, 'Leere Datei.');
+      // Echten Dateiinhalt prüfen (nicht nur den Dateinamen)
+      const magic = type === 'image/jpeg' ? buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+        : type === 'image/png' ? buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+          : buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+      if (!magic) return fail(res, 415, 'Die Datei ist kein gültiges Bild.');
+      const fileId = crypto.randomUUID();
+      const file = fileId + IMAGE_TYPES[type];
+      fs.writeFileSync(path.join(db.uploadsDir, file), buf);
+      const media = {
+        id: fileId, file, mime: type, size: buf.length, createdAt: now(),
+        originalName: V.str(decodeURIComponent(url.searchParams.get('name') || ''), 120, { name: 'Dateiname' }).replace(/[^\w .-]/g, ''),
+        alt: V.str(decodeURIComponent(url.searchParams.get('alt') || ''), 200, { name: 'Alternativtext' }),
+        width: Number(url.searchParams.get('w')) || null, height: Number(url.searchParams.get('h')) || null,
+      };
+      db.tx(d => { d.media.push(media); audit(d, who, 'bild.hochgeladen', `${media.originalName || file} (${Math.round(buf.length / 1024)} KB)`, media.id); });
+      return json(res, 201, { ...media, url: `/uploads/${file}` });
+    }
+    if ((m = p.match(/^\/media\/([\w-]+)$/))) {
+      const media = db.data.media.find(x => x.id === m[1]);
+      if (!media) return fail(res, 404, 'Bild nicht gefunden.');
+      if (M === 'PUT') {
+        const b = await readJson(req);
+        db.tx(d => { d.media.find(x => x.id === media.id).alt = V.str(b.alt, 200, { name: 'Alternativtext' }); });
+        return json(res, 200, { ok: true });
+      }
+      if (M === 'DELETE') {
+        const used = db.data.products.filter(pr => pr.images.some(i => i.mediaId === media.id)).map(pr => ({ name: pr.name })).concat(homeUses(media.id));
+        if (used.length && url.searchParams.get('force') !== '1') return fail(res, 409, `Das Bild wird noch benutzt von: ${used.map(u => u.name).join(', ')}.`);
+        db.tx(d => {
+          d.products.forEach(pr => { pr.images = pr.images.filter(i => i.mediaId !== media.id); });
+          d.categories.forEach(c => { if (c.imageMediaId === media.id) c.imageMediaId = null; });
+          HOME_SLOTS.forEach(k => { if (d.home?.[k]?.mediaId === media.id) d.home[k].mediaId = null; });
+          d.media = d.media.filter(x => x.id !== media.id);
+          audit(d, who, 'bild.geloescht', media.originalName || media.file, media.id);
+        });
+        fs.rm(path.join(db.uploadsDir, media.file), { force: true }, () => {});
+        return json(res, 200, { ok: true });
+      }
+    }
+
+    /* --- Bestellungen --- */
+    if (p === '/orders' && M === 'GET') {
+      const q = (url.searchParams.get('q') || '').toLowerCase();
+      const st = url.searchParams.get('status') || '';
+      const pay = url.searchParams.get('pay') || '';
+      const sort = url.searchParams.get('sort') || 'neueste';
+      let list = db.data.orders.filter(o => (!st || o.status === st) && (!pay || o.paymentStatus === pay) && (!q || [o.number, o.customer.email, o.customer.lastName, o.customer.firstName].join(' ').toLowerCase().includes(q)));
+      list = list.slice().sort(sort === 'aelteste' ? (a, b) => a.createdAt.localeCompare(b.createdAt) : sort === 'betrag' ? (a, b) => b.total - a.total : (a, b) => b.createdAt.localeCompare(a.createdAt));
+      return json(res, 200, list.map(o => ({ id: o.id, number: o.number, createdAt: o.createdAt, name: `${o.customer.firstName} ${o.customer.lastName}`, email: o.customer.email, total: o.total, status: o.status, paymentStatus: o.paymentStatus, paymentLabel: o.paymentLabel || 'Unverbindliche Anfrage', type: o.type || 'anfrage', items: o.items.reduce((a, i) => a + i.qty, 0) })));
+    }
+    if ((m = p.match(/^\/orders\/([\w-]+)$/))) {
+      const o = db.data.orders.find(x => x.id === m[1]);
+      if (!o) return fail(res, 404, 'Bestellung nicht gefunden.');
+      if (M === 'GET') { const { idempotencyKey, viewToken, ...rest } = o; return json(res, 200, rest); }
+      if (M === 'PUT') {
+        const b = await readJson(req);
+        const changes = [];
+        db.tx(d => {
+          const x = d.orders.find(y => y.id === o.id);
+          if (b.status && b.status !== x.status) { V.oneOf(b.status, V.ORDER_STATUS, 'Bestellstatus'); changes.push(`Bestellstatus: ${x.status} → ${b.status}`); x.status = b.status; }
+          if (b.paymentStatus && b.paymentStatus !== x.paymentStatus) { V.oneOf(b.paymentStatus, V.PAYMENT_STATUS, 'Zahlungsstatus'); changes.push(`Zahlungsstatus: ${x.paymentStatus} → ${b.paymentStatus}`); x.paymentStatus = b.paymentStatus; }
+          if (b.internalNote != null) { const n = V.str(b.internalNote, 2000, { name: 'Interne Notiz' }); if (n !== (x.internalNote || '')) { x.internalNote = n; changes.push('Interne Notiz geändert'); } }
+          if (!changes.length) return;
+          x.updatedAt = now();
+          x.history.push(...changes.map(c => ({ at: now(), by: who, change: c })));
+          audit(d, who, 'bestellung.geaendert', `${x.number}: ${changes.join(', ')}`, x.id);
+        });
+        return json(res, 200, { ok: true, changes });
+      }
+    }
+
+    /* --- Nachrichten (Kontaktformular) --- */
+    if (p === '/messages' && M === 'GET') return json(res, 200, db.data.messages);
+    if ((m = p.match(/^\/messages\/([\w-]+)$/)) && M === 'PUT') {
+      db.tx(d => { const x = d.messages.find(y => y.id === m[1]); if (x) x.read = true; });
+      return json(res, 200, { ok: true });
+    }
+
+    /* --- Zahlung --- */
+    if (p === '/payment' && M === 'GET') return json(res, 200, Pay.teamView(db.data.payment, db.data.paymentSecrets));
+    if (p === '/payment' && M === 'PUT') {
+      const b = await readJson(req);
+      const { cfg, secrets } = Pay.cleanPayment(b, db.data.paymentSecrets);
+      db.tx(d => { d.payment = cfg; d.paymentSecrets = secrets; audit(d, who, 'zahlung.geaendert', `Zahlungsarten gespeichert (verfügbar: ${Pay.availableMethods(cfg).join(', ')})`); });
+      return json(res, 200, Pay.teamView(db.data.payment, db.data.paymentSecrets));
+    }
+
+    /* --- Startseite (Bilder + Texte) --- */
+    if (p === '/home' && M === 'GET') return json(res, 200, publicHome());
+    if (p === '/home' && M === 'PUT') {
+      const b = await readJson(req);
+      const clean = {};
+      for (const k of HOME_SLOTS) {
+        const x = b[k] || {};
+        const mediaId = x.mediaId ? String(x.mediaId) : null;
+        if (mediaId && !db.data.media.some(mm => mm.id === mediaId)) throw new V.BadRequest('Das gewählte Bild gibt es nicht mehr.');
+        clean[k] = {
+          mediaId, alt: V.str(x.alt, 200, { name: 'Alternativtext' }), focus: V.oneOf(x.focus || 'center', ['center', 'top', 'bottom', 'left', 'right'], 'Bildausschnitt'),
+          eyebrow: V.str(x.eyebrow, 60, { name: 'Überzeile' }), title1: V.str(x.title1, 80, { name: 'Überschrift' }), title2: V.str(x.title2, 80, { name: 'Überschrift Zeile 2' }), text: V.str(x.text, 400, { name: 'Text' }),
+        };
+        if (mediaId && !clean[k].alt) throw new V.BadRequest(`Bitte einen Alternativtext für „${HOME_NAMES[k]}“ eintragen (was ist auf dem Bild zu sehen?).`);
+      }
+      db.tx(d => { d.home = clean; audit(d, who, 'startseite.geaendert', 'Startseite gespeichert'); });
+      return json(res, 200, publicHome());
+    }
+
+    /* --- Einstellungen --- */
+    if (p === '/settings' && M === 'GET') return json(res, 200, db.data.settings);
+    if (p === '/settings' && M === 'PUT') {
+      const b = await readJson(req);
+      const legalKeys = ['impressum', 'datenschutz', 'widerruf', 'versand', 'zahlung', 'agb'];
+      const clean = {
+        previewBanner: V.str(b.previewBanner, 300, { name: 'Hinweis-Banner' }),
+        currency: 'EUR',
+        vatRate: V.num(b.vatRate, { name: 'MwSt.-Satz', max: 30 }),
+        pricesIncludeVat: true,
+        paymentProvider: 'none',
+        shippingMethods: V.arr(b.shippingMethods, 10, 'Versandarten').map(x => ({
+          id: V.slugify(x.id || x.label) || crypto.randomUUID().slice(0, 8), label: V.str(x.label, 80, { required: true, name: 'Versandart' }),
+          price: V.num(x.price, { name: 'Versandkosten', max: 1000 }), freeFrom: V.num(x.freeFrom, { name: 'Versandkostenfrei ab', max: 100000, nullable: true }),
+        })),
+        contact: { email: V.str(b.contact?.email, 200, { name: 'E-Mail' }), phone: V.str(b.contact?.phone, 200, { name: 'Telefon' }), address: V.str(b.contact?.address, 400, { name: 'Adresse' }) },
+        legal: Object.fromEntries(legalKeys.map(k => [k, V.str(b.legal?.[k], 20000, { name: 'Rechtstext' })])),
+      };
+      if (!clean.shippingMethods.length) throw new V.BadRequest('Mindestens eine Versandart wird gebraucht.');
+      db.tx(d => { d.settings = clean; audit(d, who, 'einstellungen.geaendert', 'Shop-Einstellungen gespeichert'); });
+      return json(res, 200, clean);
+    }
+
+    /* --- Protokoll --- */
+    if (p === '/audit' && M === 'GET') return json(res, 200, db.data.audit.slice(-300).reverse());
+
+    return fail(res, 404, 'Nicht gefunden.');
+  }
+
+  return { handle };
+}
+
+module.exports = { createApp };

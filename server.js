@@ -1,0 +1,50 @@
+'use strict';
+/* =====================================================================
+   AYVO Shop – Start
+   Start:  node server.js   (oder Doppelklick auf start.bat unter Windows)
+   Braucht Node.js 20 oder neuer. Keine Zusatzpakete.
+   ===================================================================== */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { createDb } = require('./src/db');
+const { createApp } = require('./src/app');
+const { ensureInitialUser } = require('./src/auth');
+
+// Einfache .env-Unterstützung (KEY=WERT pro Zeile)
+const envFile = path.join(__dirname, '.env');
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (m && !line.trim().startsWith('#') && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+
+const PORT = Number(process.env.PORT) || 3000;
+const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
+const DATA_DIR = path.resolve(__dirname, process.env.DATA_DIR || './data');
+
+const db = createDb(DATA_DIR);
+if (db.fresh) console.log('  ✓ Neue Datenbank angelegt mit Beispieldaten:', db.file);
+const setup = ensureInitialUser(db, process.env.INITIAL_TEAM_PASSWORD);
+// Sicherheit: Das Start-Passwort wird nach dem Anlegen sofort aus .env entfernt,
+// damit es nirgends im Klartext liegen bleibt (gespeichert ist nur der Hash).
+if (setup.created && fs.existsSync(envFile)) {
+  const txt = fs.readFileSync(envFile, 'utf8');
+  const cleaned = txt.replace(/^(\s*INITIAL_TEAM_PASSWORD\s*=).*$/m, '$1');
+  if (cleaned !== txt) { fs.writeFileSync(envFile, cleaned); console.log('  ✓ Start-Passwort aus .env entfernt (nur noch als Hash gespeichert).'); }
+}
+if (process.env.INITIAL_TEAM_PASSWORD && db.data.users.length && !db.data.users[0].mustChangePassword) {
+  console.log('  Hinweis: INITIAL_TEAM_PASSWORD steht noch in .env, wird aber nicht mehr gebraucht. Bitte löschen.');
+}
+
+const app = createApp({ db, baseUrl: BASE_URL });
+const server = http.createServer((req, res) => app.handle(req, res));
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') console.log(`\n  ⚠  Port ${PORT} ist schon belegt. Läuft der Shop vielleicht schon in einem anderen Fenster?\n     Dann einfach http://localhost:${PORT} öffnen. Sonst in .env einen anderen PORT eintragen.\n`);
+  else console.log('\n  ⚠  Server-Fehler:', e.message);
+  process.exitCode = 1;
+});
+server.listen(PORT, () => {
+  console.log(`\n  AYVO Shop läuft:   ${BASE_URL}\n  Team-Panel:        ${BASE_URL}/team\n  Dieses Fenster OFFEN lassen, solange du den Shop benutzt.\n  Beenden mit Strg+C\n`);
+});

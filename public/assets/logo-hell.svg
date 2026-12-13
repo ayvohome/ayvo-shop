@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 92" role="img" aria-label="AYVO">
+<defs><linearGradient id="agl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#9a9aa0"/><stop offset="1" stop-color="#e8e8ea"/></linearGradient></defs>
+<g fill="none" stroke="url(#agl)" stroke-linejoin="round">
+<path d="M8 88 V33 L50 7 L92 33 V82 H39 V44" stroke-width="13" stroke-linejoin="miter" stroke-miterlimit="3"/>
+<g stroke-width="6.5" stroke-linecap="butt">
+<path d="M126 70 V45 Q126 38 133 38 H149 Q156 38 156 45 V70 M126 56 H156"/>
+<path d="M178 38 V46 Q178 54 186 54 H200 Q208 54 208 46 V38 M193 54 V70"/>
+<path d="M230 38 V58 L245 70 L260 58 V38"/>
+<rect x="283" y="38" width="29" height="32" rx="7"/>
+</g></g></svg>
