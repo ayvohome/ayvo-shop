@@ -1,4 +1,4 @@
-# AYVO Shop (Version 7)
+# AYVO Shop (Version 7.1)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -9,6 +9,21 @@ geschütztes **Team-Panel unter `/team`**.
 > eigene Daten eintragen und rechtlich prüfen lassen.
 
 ---
+
+## 7.1 Qualitäts-Runde (Website Development Master Framework)
+
+Geprüft wurde, nicht nur angeschaut:
+- **Interaktionen:** alle sichtbaren Links und Knöpfe auf 15 Seiten (keine toten Links),
+  Suche, Frag Ayvo, Raum-Ansicht, Handy-Menü (Esc schließt, Fokus kommt zurück),
+  FAQ und Szenen per Tastatur, Warteliste mit Fehler- und Erfolgsmeldung.
+- **Responsive:** 360, 390, 768, 1024 × 768, 1440 px und 200 % Zoom ohne Überlauf.
+- **Kontrast (WCAG AA):** alle Text-/Hintergrund-Paare ab 4,6 : 1.
+- **SEO:** eigene Titel + Beschreibungen je Seite, `noindex` für Warenkorb, Kasse, Konto, Bestellstatus.
+
+Behoben: fehlende Hauptüberschrift in leeren Zuständen, Store-Überschriften-Sprung,
+gleiche Beschreibung auf allen Seiten, Tab-Fokus in der Suche, Cookie-Hinweis bei Zoom.
+
+Nicht geprüft (ehrlich): echter Screenreader, echte iPhones/Safari, Lighthouse-Messung.
 
 ## 7. Neu in Version 7 – neuer Look + Ayvo-Richtlinie
 

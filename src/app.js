@@ -139,19 +139,34 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   /* Seitentitel und Beschreibung für Suchmaschinen und Link-Vorschauen */
   function seoFor(pathname) {
     let title = 'AYVO – Dein Zuhause. Auf einen Blick.';
+    let noindex = false;
     let desc = 'AYVO ist das Smart-Home-System mit zentralem Bildschirm. Entdecke das AYVO Smart-Home-Display und passendes Zubehör.';
     const m = pathname.match(/^\/produkt\/([\w-]+)/);
     if (m) {
       const p = publishedProducts().find(x => x.slug === m[1]);
       if (p) { title = (p.seoTitle || p.name) + ' – AYVO'; desc = p.seoDescription || p.short || desc; }
-    } else if (pathname.startsWith('/store')) title = 'Store – AYVO';
-    else if (pathname === '/warenkorb') title = 'Warenkorb – AYVO';
-    else if (pathname === '/kasse') title = 'Kasse – AYVO';
-    else if (pathname === '/ueber-ayvo') title = 'Über AYVO';
-    else if (pathname === '/hilfe') title = 'Hilfe & FAQ – AYVO';
-    else if (pathname === '/kontakt') title = 'Kontakt – AYVO';
+    } else {
+      // Eigene Titel + Beschreibungen je Seite (SEO: keine doppelten Beschreibungen)
+      const PAGES = {
+        '/store': ['Store – AYVO', 'Alle Produkte von AYVO: Smart-Home-Display, Wandhalterung, Standfuß, Sets und Gutscheinkarte.'],
+        '/warenkorb': ['Warenkorb – AYVO', 'Dein Warenkorb bei AYVO.', true],
+        '/kasse': ['Kasse – AYVO', 'Bestellung oder Anfrage bei AYVO abschließen.', true],
+        '/konto': ['Mein Konto – AYVO', 'Bestellungen und Adressen in deinem AYVO-Konto.', true],
+        '/bestellstatus': ['Bestellstatus – AYVO', 'Den Stand deiner AYVO-Bestellung mit Bestellnummer und E-Mail ansehen.', true],
+        '/ueber-ayvo': ['Über AYVO', 'Wer hinter AYVO steht und warum wir ein ruhiges Smart-Home-Display bauen.'],
+        '/hilfe': ['Hilfe & FAQ – AYVO', 'Antworten zu Lieferung, Montage, Zahlung, Versand und unterstützten Geräten.'],
+        '/kontakt': ['Kontakt – AYVO', 'Schreib dem AYVO-Team eine Nachricht.'],
+        '/kompatibel': ['Passt AYVO zu mir? – AYVO', 'Prüfe, welche Geräte du zu Hause hast und was davon bestätigt ist.'],
+        '/garantie': ['Garantie registrieren – AYVO', 'Registriere die Garantie für dein AYVO-Gerät.'],
+        '/datenschutz-faq': ['Datenschutz-FAQ – AYVO', 'Die wichtigsten Fragen zu Daten und Privatsphäre bei AYVO.'],
+      };
+      const key = Object.keys(PAGES).find(k => pathname === k || (k === '/store' && pathname.startsWith('/store')));
+      if (key) { [title, desc] = PAGES[key]; noindex = !!PAGES[key][2]; }
+      else if (pathname.startsWith('/rechtliches/')) { const n = { impressum: 'Impressum', datenschutz: 'Datenschutzerklärung', agb: 'AGB', widerruf: 'Widerrufsbelehrung', versand: 'Versand', zahlung: 'Zahlung' }[pathname.slice(13)]; if (n) { title = n + ' – AYVO'; desc = n + ' von AYVO.'; } }
+      else if (pathname.startsWith('/bestellung/')) noindex = true;
+    }
     return html => html.replace('<title>AYVO</title>', `<title>${escHtml(title)}</title>`)
-      .replace('<!--SEO-->', `<meta name="description" content="${escHtml(desc)}">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:type" content="website">\n<meta property="og:site_name" content="AYVO">\n<meta property="og:image" content="${escHtml((db.data.settings.shop.seo.siteUrl || baseUrl).replace(/\/+$/, ''))}/assets/og.png">\n<meta name="twitter:card" content="summary_large_image">`);
+      .replace('<!--SEO-->', `${noindex ? '<meta name="robots" content="noindex">\n' : ''}<meta name="description" content="${escHtml(desc)}">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:type" content="website">\n<meta property="og:site_name" content="AYVO">\n<meta property="og:image" content="${escHtml((db.data.settings.shop.seo.siteUrl || baseUrl).replace(/\/+$/, ''))}/assets/og.png">\n<meta name="twitter:card" content="summary_large_image">`);
   }
 
   /* ---------------- Team-Absicherung ---------------- */

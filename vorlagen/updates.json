@@ -2,6 +2,18 @@
   "hinweis": "Vorlagen für Update-Texte. Wird NICHT automatisch gepostet – ein Mensch kopiert den Text, prüft ihn und veröffentlicht ihn selbst.",
   "updates": [
     {
+      "version": "7.1.0",
+      "datum": "2026-12-16",
+      "titel": "Qualitäts-Runde nach dem Website-Master-Framework",
+      "punkte": [
+        "Eigene Seitentitel und Beschreibungen für jede Seite, Warenkorb und Kasse nicht in Suchmaschinen",
+        "Jede Seite hat genau eine Hauptüberschrift, auch leere Zustände",
+        "Suche hält den Tastatur-Fokus im Dialog",
+        "Cookie-Hinweis kompakt bei 200 % Zoom und niedrigen Fenstern",
+        "Geprüft: Links, Knöpfe, Dialoge, Formulare, Tastatur, 360 bis 1440 px, Kontrast nach WCAG AA"
+      ]
+    },
+    {
       "version": "7.0.0",
       "datum": "2026-12-16",
       "titel": "Neuer Look: ruhig, großzügig, das Gerät im Mittelpunkt",

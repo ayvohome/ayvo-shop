@@ -1,6 +1,6 @@
 {
   "name": "ayvo-shop",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "private": true,
   "description": "AYVO Store – Onlineshop für das AYVO Smart-Home-System mit Team-Panel",
   "main": "server.js",

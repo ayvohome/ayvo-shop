@@ -161,11 +161,11 @@
       // Version 6.1: Wartungsmodus u. Ä. – Zusatz-Skript darf die Seite ersetzen
       if (window.AyvoExtras?.block?.(path)) found = true;
       else for (const [re, fn] of ROUTES) { const m = path.match(re); if (m) { found = true; await fn(m); break; } }
-      if (!found) app.innerHTML = '<div class="wrap empty"><h2>Seite nicht gefunden.</h2><p><a href="/" data-link>Zur Startseite</a></p></div>';
+      if (!found) app.innerHTML = '<div class="wrap empty"><h1>Seite nicht gefunden.</h1><p><a href="/" data-link>Zur Startseite</a></p></div>';
       try { await window.AyvoExtras?.after?.(path); } catch (e) { console.warn(e); }
       motion(); onScroll(); introEnd();
     } catch (e) {
-      app.innerHTML = `<div class="wrap empty"><h2>Der Shop ist gerade nicht erreichbar</h2><p>${location.protocol === 'file:' ? 'Bitte starte den Shop über den Server (Doppelklick auf <b>start.bat</b>) und öffne dann <b>http://localhost:3000</b>.' : esc(e.message)}</p></div>`; introEnd();
+      app.innerHTML = `<div class="wrap empty"><h1>Der Shop ist gerade nicht erreichbar</h1><p>${location.protocol === 'file:' ? 'Bitte starte den Shop über den Server (Doppelklick auf <b>start.bat</b>) und öffne dann <b>http://localhost:3000</b>.' : esc(e.message)}</p></div>`; introEnd();
     }
   }
   function go(url, { replace = false } = {}) {
@@ -1009,7 +1009,7 @@
           <div class="f"><label for="ftype">Produkttyp</label><select class="in" id="ftype"><option value="">Alle</option><option value="zubehoer" ${f.type === 'zubehoer' ? 'selected' : ''}>Nur Zubehör</option>${Object.entries(TYPES).filter(([k]) => state.products.some(p => (p.visual || 'none') === k)).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
         </form>
         <div class="count-row"><p class="muted small" id="count" aria-live="polite"></p><button type="button" class="link-btn" id="fReset" hidden>Filter zurücksetzen</button></div>
-        <div class="u-553a64 grid" id="grid"></div>
+        <h2 class="sr">Produkte</h2><div class="u-553a64 grid" id="grid"></div>
         <div class="u-5a135c"></div>
       </div>`;
     const render = () => {
@@ -1038,6 +1038,15 @@
 
   /* Suche im Kopf */
   const search = $('#search');
+  // Suche ist ein modaler Dialog: Tab bleibt im Dialog, Esc schließt (siehe unten)
+  search.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = $$('input, a[href], button:not([disabled])', search).filter(el => el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   function openSearch() { search.hidden = false; $('#searchInput').value = ''; $('#searchResults').innerHTML = ''; $('#searchInput').focus(); document.body.style.overflow = 'hidden'; }
   function closeSearch() { if (search.hidden) return; search.hidden = true; document.body.style.overflow = ''; $('#searchBtn').focus(); }
   $('#searchBtn').addEventListener('click', async () => { await load(); openSearch(); });
@@ -1059,7 +1068,7 @@
   async function pageProduct(slug) {
     let p = bySlug(slug);
     if (!p && new URLSearchParams(location.search).get('vorschau') === '1') { try { p = await api(`/api/products/${encodeURIComponent(slug)}?preview=1`); } catch { /* keine Vorschau */ } }
-    if (!p) { title('Nicht gefunden'); app.innerHTML = `<div class="wrap empty"><h2>Dieses Produkt gibt es nicht (mehr).</h2><p><a href="/store" data-link>Zum Store</a></p></div>`; return; }
+    if (!p) { title('Nicht gefunden'); app.innerHTML = `<div class="wrap empty"><h1>Dieses Produkt gibt es nicht (mehr).</h1><p><a href="/store" data-link>Zum Store</a></p></div>`; return; }
     title(p.seoTitle || p.name);
     let sel = P.defaultSelection(p);
     let qty = 1;
@@ -1233,7 +1242,7 @@
       const items = cart.get();
       if (!items.length) {
         const m = mainProduct();
-        app.innerHTML = `<div class="wrap empty cart-empty"><span class="empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span><h2>Dein Warenkorb ist leer.</h2><p>Stell dir dein AYVO Display zusammen oder stöbere im Zubehör.</p>
+        app.innerHTML = `<div class="wrap empty cart-empty"><span class="empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span><h1>Dein Warenkorb ist leer.</h1><p>Stell dir dein AYVO Display zusammen oder stöbere im Zubehör.</p>
           <div class="u-f91a75 row">${m ? `<a class="btn primary" href="/produkt/${esc(m.slug)}" data-link>Display konfigurieren</a>` : ''}<a class="btn ghost" href="/store" data-link>Zum Store</a></div></div>
           ${state.products.length ? `<div class="u-e4f5dc wrap"><h2 class="u-df690a title">Beliebt bei AYVO.</h2><div class="grid">${state.products.slice(0, 3).map(card).join('')}</div></div>` : ''}`;
         return;
@@ -1296,7 +1305,7 @@
     const S = state.settings;
     // Version 6: Bestell-Schalter im Team-Panel
     if (S.ordersOpen === false) {
-      app.innerHTML = `<div class="wrap empty"><span class="empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><h2>Bestellen ist noch nicht freigeschaltet.</h2><p>${esc(S.closedText || '')}</p>
+      app.innerHTML = `<div class="wrap empty"><span class="empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><h1>Bestellen ist noch nicht freigeschaltet.</h1><p>${esc(S.closedText || '')}</p>
         <div class="u-f91a75 row"><a class="btn primary" href="/#warteliste" data-link>Zur Warteliste</a><a class="btn ghost" href="/warenkorb" data-link>Zurück zum Warenkorb</a></div></div>`;
       return;
     }
@@ -1589,7 +1598,7 @@
     const get = () => api(`/api/orders/${encodeURIComponent(number)}?t=${encodeURIComponent(t)}`);
     let o;
     try { o = await get(); }
-    catch { app.innerHTML = '<div class="wrap empty"><h2>Bestellung nicht gefunden.</h2><p><a href="/bestellstatus" data-link>Bestellung mit Nummer und E-Mail suchen</a></p></div>'; return; }
+    catch { app.innerHTML = '<div class="wrap empty"><h1>Bestellung nicht gefunden.</h1><p><a href="/bestellstatus" data-link>Bestellung mit Nummer und E-Mail suchen</a></p></div>'; return; }
     // Version 6: Rückkehr von Mollie – Status abfragen (Netlify: über die Funktion)
     if (o.paymentMethod === 'mollie' && o.paymentStatus !== 'bezahlt' && window.AYVO_DEMO) { const st = await window.AyvoMollie.status(number, t); if (st) o = await get(); }
     const isMollie = o.paymentMethod === 'mollie';
@@ -1725,7 +1734,7 @@
   }
   const LEGAL = { impressum: 'Impressum', datenschutz: 'Datenschutzerklärung', widerruf: 'Widerrufsbelehrung', versand: 'Versandinformationen', zahlung: 'Zahlungsinformationen', agb: 'Allgemeine Geschäftsbedingungen' };
   function pageLegal(key) {
-    if (!LEGAL[key]) { app.innerHTML = '<div class="wrap empty"><h2>Seite nicht gefunden.</h2></div>'; return; }
+    if (!LEGAL[key]) { app.innerHTML = '<div class="wrap empty"><h1>Seite nicht gefunden.</h1></div>'; return; }
     title(LEGAL[key]);
     const txt = state.settings.legal[key] || '';
     const ship = key === 'versand' ? `<h2>Versandarten</h2>${state.settings.shippingMethods.map(m => `<p>${esc(m.label)}: ${m.price ? eur(m.price) : 'kostenlos'}${m.freeFrom != null ? `, kostenlos ab ${eur(m.freeFrom)}` : ''}</p>`).join('')}` : '';
