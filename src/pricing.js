@@ -125,5 +125,30 @@
     return round(method.price);
   }
 
-  return { quote, defaultSelection, fixDependencies, optionState, lineKey, shippingCost, round };
+  /* Lieferzeitraum: ab heute (oder ab Verkaufsstart, falls der später ist)
+     min. bis max. Werktage (Mo–Fr, Feiertage werden nicht abgezogen).
+     Ergebnis als Datum JJJJ-MM-TT, damit Server und Browser gleich rechnen. */
+  function deliveryWindow(cfg, launchDate, now) {
+    cfg = cfg || {};
+    const min = Math.max(0, Math.min(90, Math.floor(+cfg.minDays || 0)));
+    const max = Math.max(min, Math.min(120, Math.floor(+cfg.maxDays || min)));
+    const pad = n => String(n).padStart(2, '0');
+    const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    let start = now ? new Date(now) : new Date();
+    start = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    if (launchDate && /^\d{4}-\d{2}-\d{2}$/.test(launchDate)) {
+      const [y, m, d] = launchDate.split('-').map(Number); const l = new Date(y, m - 1, d);
+      if (l > start) start = l;
+    }
+    const add = n => { const d = new Date(start); let left = n; while (left > 0) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) left--; } return d; };
+    return { from: iso(add(min)), to: iso(add(max)), minDays: min, maxDays: max };
+  }
+  function formatDelivery(win) {
+    if (!win || !win.from) return '';
+    const T = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    const f = s => { const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d); return `${T[dt.getDay()]}, ${d}.${m}.`; };
+    return win.from === win.to ? f(win.from) : `${f(win.from)} – ${f(win.to)}`;
+  }
+
+  return { quote, defaultSelection, fixDependencies, optionState, lineKey, shippingCost, round, deliveryWindow, formatDelivery };
 });

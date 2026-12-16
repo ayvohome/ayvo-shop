@@ -1,0 +1,8 @@
+/* Versandlabel (A6) – eigene Datei, weil die CSP kein Inline-CSS erlaubt */
+@page{size:A6;margin:8mm}
+body{font:14px/1.4 system-ui,sans-serif;margin:0;padding:8mm}
+.from{font-size:11px;border-bottom:1px solid #000;padding-bottom:6px;margin-bottom:14px;white-space:pre-line}
+.to{font-size:18px;font-weight:600;line-height:1.35;margin:18px 0}
+.meta{display:flex;justify-content:space-between;font-size:12px;border-top:1px solid #000;padding-top:8px;margin-top:20px}
+.nr{font:700 22px monospace;letter-spacing:.05em}
+.note{font-size:11px;margin-top:18px}

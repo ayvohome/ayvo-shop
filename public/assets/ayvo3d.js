@@ -21,51 +21,88 @@ window.AyvoVisual = (() => {
   const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   const FONT = '-apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
 
-  /* ---------- Bildschirm-Inhalt: AYVO Oberfläche (Konzept, Abendmodus) ---------- */
-  function screenTexture() {
-    return canvasTex(2048, 1344, (g, W, H) => {
-      // Hintergrund: tiefes Blau-Schwarz mit weichen Farbflächen
-      const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1a222c'); bg.addColorStop(1, '#0c0f13');
-      g.fillStyle = bg; g.fillRect(0, 0, W, H);
-      const glow = (x, y, r, c) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
-      glow(W * .18, H * .15, 900, 'rgba(255,170,90,.22)');
-      glow(W * .92, H * .95, 1000, 'rgba(90,150,130,.20)');
-      const glass = (x, y, w, h, r, a = .09) => { rr(g, x, y, w, h, r); g.fillStyle = `rgba(255,255,255,${a})`; g.fill(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 2; g.stroke(); };
-      // Kopf
-      g.fillStyle = '#fff'; g.font = `600 70px ${FONT}`; g.fillText('Guten Abend', 110, 170);
-      g.fillStyle = 'rgba(255,255,255,.6)'; g.font = `400 36px ${FONT}`; g.fillText('Wohnzimmer · 3 Lichter an · 21,5 °C', 112, 228);
-      g.fillStyle = '#fff'; g.font = `200 150px ${FONT}`; g.textAlign = 'right'; g.fillText('19:42', W - 110, 196); g.textAlign = 'left';
-      // Szenen
-      let x = 110;
-      ['Morgen', 'Abend', 'Kino', 'Alles aus'].forEach((t, i) => {
-        g.font = `500 36px ${FONT}`; const w = g.measureText(t).width + 84;
-        if (i === 1) { rr(g, x, 296, w, 84, 42); g.fillStyle = '#fff'; g.fill(); } else glass(x, 296, w, 84, 42, .1);
-        g.fillStyle = i === 1 ? '#111' : '#fff'; g.fillText(t, x + 42, 351); x += w + 22;
-      });
-      // Große Licht-Karte (warm)
-      const cx = 110, cy = 440, cw = 860, ch = 800;
-      rr(g, cx, cy, cw, ch, 56); const wg = g.createLinearGradient(cx, cy, cx + cw, cy + ch); wg.addColorStop(0, '#ffcf8a'); wg.addColorStop(.55, '#f39a5b'); wg.addColorStop(1, '#b85a3c'); g.fillStyle = wg; g.fill();
-      g.save(); rr(g, cx, cy, cw, ch, 56); g.clip(); const lg = g.createRadialGradient(cx + cw * .3, cy + ch * .25, 0, cx + cw * .3, cy + ch * .25, 600); lg.addColorStop(0, 'rgba(255,255,240,.65)'); lg.addColorStop(1, 'rgba(255,255,240,0)'); g.fillStyle = lg; g.fillRect(cx, cy, cw, ch); g.restore();
-      g.fillStyle = 'rgba(40,20,10,.75)'; g.font = `500 40px ${FONT}`; g.fillText('Licht · Wohnzimmer', cx + 60, cy + 100);
-      g.fillStyle = '#2a140a'; g.font = `600 150px ${FONT}`; g.fillText('60 %', cx + 54, cy + ch - 150);
-      g.fillStyle = 'rgba(40,20,10,.7)'; g.font = `400 38px ${FONT}`; g.fillText('Szene „Abend“ aktiv', cx + 60, cy + ch - 80);
-      rr(g, cx + 60, cy + ch - 300, cw - 120, 20, 10); g.fillStyle = 'rgba(255,255,255,.35)'; g.fill();
-      rr(g, cx + 60, cy + ch - 300, (cw - 120) * .6, 20, 10); g.fillStyle = '#fff'; g.fill();
-      // Kleine Glas-Kacheln
-      const tiles = [['Raumklima', '21,5 °C', 'Ziel 22 °C'], ['Beschattung', '40 %', 'Wohnzimmer'], ['Sicherheit', 'Alles zu', '4 Fenster, 2 Türen'], ['Küche', 'Aus', 'Licht']];
-      const tx0 = cx + cw + 40, tw = (W - 110 - tx0 - 40) / 2, th = (ch - 40) / 2;
-      tiles.forEach((t, k) => {
-        const tx = tx0 + (k % 2) * (tw + 40), ty = cy + Math.floor(k / 2) * (th + 40);
-        glass(tx, ty, tw, th, 48);
-        g.fillStyle = 'rgba(255,255,255,.62)'; g.font = `500 36px ${FONT}`; g.fillText(t[0], tx + 50, ty + 90);
-        g.fillStyle = '#fff'; g.font = `600 76px ${FONT}`; g.fillText(t[1], tx + 48, ty + th - 100);
-        g.fillStyle = 'rgba(255,255,255,.5)'; g.font = `400 32px ${FONT}`; g.fillText(t[2], tx + 50, ty + th - 48);
-      });
-      g.fillStyle = 'rgba(255,255,255,.28)'; g.font = `400 24px ${FONT}`; g.textAlign = 'right'; g.fillText('Konzept-Oberfläche', W - 110, H - 36);
+  /* ---------- Bildschirm-Inhalt: AYVO Oberfläche (nach dem echten Gerät, 15.12.) ----------
+     Dunkles Nachtblau, Uhr oben links, leuchtendes Ayvo-Zeichen in der Mitte,
+     Status-Karte rechts und drei Kacheln unten. */
+  const BLUE = '#4d8dff';
+  function logoBars(g, cx, cy, h, glow = true) {
+    const w = h * .34, gap = h * .2, skew = h * .12;
+    g.save();
+    if (glow) { g.shadowColor = 'rgba(70,140,255,.95)'; g.shadowBlur = h * .55; }
+    const grd = g.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); grd.addColorStop(0, '#f2f7ff'); grd.addColorStop(1, '#a9c8ff');
+    g.fillStyle = grd;
+    [-1, 1].forEach(s => {
+      const x = cx + s * (w / 2 + gap / 2);
+      g.beginPath(); const r = w / 2;
+      g.moveTo(x - r + skew / 2, cy - h / 2 + r); g.arc(x + skew / 2, cy - h / 2 + r, r, Math.PI, 0);
+      g.lineTo(x + r - skew / 2, cy + h / 2 - r); g.arc(x - skew / 2, cy + h / 2 - r, r, 0, Math.PI); g.closePath(); g.fill();
     });
+    g.restore();
+  }
+  // Zustand der Bildschirm-Oberfläche (Uhr live, Kacheln antippbar)
+  const SCR = { time: '21:37', date: 'Mo., 15. Dez.', lights: false, music: false, temp: 22, led: '#4d8dff', voice: '' };
+  function screenTexture() {
+    return canvasTex(2048, 1280, drawScreen);
+  }
+  function drawScreen(g, W, H) {
+    {
+      const bg = g.createRadialGradient(W * .5, H * .42, 0, W * .5, H * .42, W * .75); bg.addColorStop(0, '#13244a'); bg.addColorStop(.55, '#0a1328'); bg.addColorStop(1, '#04070f');
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      // weiche Spiegelung
+      const sh = g.createLinearGradient(0, 0, W, H); sh.addColorStop(0, 'rgba(255,255,255,.05)'); sh.addColorStop(.45, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(0, 0, W, H);
+      const card = (x, y, w, h, r) => { rr(g, x, y, w, h, r); g.fillStyle = 'rgba(120,150,210,.12)'; g.fill(); g.strokeStyle = 'rgba(160,190,255,.16)'; g.lineWidth = 2; g.stroke(); };
+      const ic = () => { g.strokeStyle = '#dfe8ff'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round'; };
+      const house = (x, y, s) => { ic(); g.lineWidth = s * .1; g.beginPath(); g.moveTo(x - s / 2, y); g.lineTo(x, y - s / 2); g.lineTo(x + s / 2, y); g.moveTo(x - s * .36, y - s * .1); g.lineTo(x - s * .36, y + s * .45); g.lineTo(x + s * .36, y + s * .45); g.lineTo(x + s * .36, y - s * .1); g.moveTo(x - s * .1, y + s * .45); g.lineTo(x - s * .1, y + s * .15); g.lineTo(x + s * .1, y + s * .15); g.lineTo(x + s * .1, y + s * .45); g.stroke(); };
+      // Uhr + Datum
+      g.fillStyle = '#f4f7ff'; g.font = `italic 300 150px ${FONT}`; g.fillText(SCR.time, 120, 230);
+      g.fillStyle = 'rgba(220,230,255,.78)'; g.font = `italic 400 46px ${FONT}`; g.fillText(SCR.date, 126, 300);
+      // WLAN + Haus oben rechts
+      ic(); g.lineWidth = 8; const wx = W - 300, wy = 170;
+      [56, 36, 16].forEach(r => { g.beginPath(); g.arc(wx, wy, r, Math.PI * 1.22, Math.PI * 1.78); g.stroke(); });
+      g.fillStyle = '#dfe8ff'; g.beginPath(); g.arc(wx, wy - 2, 6, 0, 7); g.fill();
+      house(W - 170, 140, 64);
+      // Ayvo-Zeichen
+      logoBars(g, W * .45, H * .4, 250);
+      g.save(); g.shadowColor = 'rgba(70,140,255,.8)'; g.shadowBlur = 30; g.fillStyle = '#e8f0ff'; g.font = `italic 400 82px ${FONT}`; g.textAlign = 'center'; g.fillText('Ayvo', W * .45, H * .4 + 220); g.restore();
+      // Status-Karte
+      const sx = W - 600, sy = 360, sw = 470, sh2 = 400;
+      card(sx, sy, sw, sh2, 44); house(sx + sw / 2, sy + 120, 90);
+      g.fillStyle = '#eef3ff'; g.font = `italic 400 46px ${FONT}`; g.textAlign = 'center';
+      g.fillText('Alle Geräte', sx + sw / 2, sy + 260); g.fillText('sind verbunden', sx + sw / 2 - 18, sy + 322);
+      g.fillStyle = '#34d27a'; g.beginPath(); g.arc(sx + sw / 2 + 178, sy + 306, 12, 0, 7); g.fill(); g.textAlign = 'left';
+      // Kacheln unten
+      const tiles = [['home', 'Smart Home', SCR.lights ? 'Licht an' : 'Steuerung', SCR.lights], ['note', 'Musik', SCR.music ? 'Spielt gerade' : 'Spielen', SCR.music], ['sun', `${SCR.temp}°C`, 'Innen', false]];
+      if (SCR.voice) { g.save(); rr(g, W * .2, 470 + 230, W * .5, 90, 45); g.fillStyle = 'rgba(77,141,255,.25)'; g.fill(); g.fillStyle = '#eaf1ff'; g.font = `italic 400 44px ${FONT}`; g.textAlign = 'center'; g.fillText('„' + SCR.voice + '“', W * .45, 470 + 290); g.restore(); }
+      const ty = H - 330, th = 210, tx0 = 110, gap = 30, tw = (W - 2 * tx0 - 2 * gap) / 3;
+      tiles.forEach(([k, a, b, on], i) => {
+        const x = tx0 + i * (tw + gap); card(x, ty, tw, th, 40);
+        if (on) { rr(g, x, ty, tw, th, 40); g.fillStyle = 'rgba(77,141,255,.32)'; g.fill(); g.strokeStyle = 'rgba(150,190,255,.7)'; g.lineWidth = 3; g.stroke(); }
+        const icx = x + 100, icy = ty + th / 2;
+        if (k === 'home') { g.fillStyle = '#dfe8ff'; g.beginPath(); g.moveTo(icx - 46, icy); g.lineTo(icx, icy - 44); g.lineTo(icx + 46, icy); g.lineTo(icx + 34, icy); g.lineTo(icx + 34, icy + 44); g.lineTo(icx - 34, icy + 44); g.lineTo(icx - 34, icy); g.closePath(); g.fill(); }
+        if (k === 'note') { ic(); g.lineWidth = 9; g.beginPath(); g.moveTo(icx - 20, icy + 34); g.lineTo(icx - 20, icy - 40); g.lineTo(icx + 34, icy - 52); g.lineTo(icx + 34, icy + 22); g.stroke(); g.fillStyle = '#dfe8ff'; [[icx - 34, icy + 36], [icx + 20, icy + 24]].forEach(([a1, b1]) => { g.beginPath(); g.ellipse(a1, b1, 20, 15, -.3, 0, 7); g.fill(); }); }
+        if (k === 'sun') { ic(); g.lineWidth = 8; g.beginPath(); g.arc(icx, icy, 24, 0, 7); g.stroke(); for (let n = 0; n < 8; n++) { const an = n / 8 * Math.PI * 2; g.beginPath(); g.moveTo(icx + Math.cos(an) * 38, icy + Math.sin(an) * 38); g.lineTo(icx + Math.cos(an) * 52, icy + Math.sin(an) * 52); g.stroke(); } }
+        g.fillStyle = '#f2f6ff'; g.font = `italic 500 46px ${FONT}`; g.fillText(a, x + 180, icy - 8);
+        g.fillStyle = 'rgba(220,230,255,.7)'; g.font = `italic 400 40px ${FONT}`; g.fillText(b, x + 180, icy + 46);
+        ic(); g.lineWidth = 7; g.beginPath(); g.moveTo(x + tw - 74, icy - 20); g.lineTo(x + tw - 54, icy); g.lineTo(x + tw - 74, icy + 20); g.stroke();
+      });
+    }
   }
   let SCREEN = null;
   const screenTex = () => (SCREEN ||= screenTexture());
+  function setScreen(patch) {
+    Object.assign(SCR, patch);
+    if (!SCREEN) return;
+    const c = SCREEN.image, g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'left'; g.shadowBlur = 0; g.clearRect(0, 0, c.width, c.height);
+    drawScreen(g, c.width, c.height); SCREEN.needsUpdate = true;
+  }
+  // Wo auf dem Bildschirm wurde getippt? (Kachel-Bereiche der Oberfläche)
+  function screenHit(uv) {
+    const x = uv.x * 2048, y = (1 - uv.y) * 1280, tw = (2048 - 220 - 60) / 3;
+    if (y > 1280 - 330 && y < 1280 - 120) { const i = Math.floor((x - 110) / (tw + 30)); return ['lights', 'music', 'temp'][i] || null; }
+    if (x > 2048 - 600 && x < 2048 - 130 && y > 360 && y < 760) return 'status';
+    if (x > 2048 * .3 && x < 2048 * .6 && y > 300 && y < 800) return 'logo';
+    return null;
+  }
 
   function blobTex() {
     return canvasTex(256, 256, (g, w) => {
@@ -85,62 +122,127 @@ window.AyvoVisual = (() => {
   const metal = (c, r = .32) => new THREE.MeshPhysicalMaterial({ color: col(c), roughness: r, metalness: 1 });
   const matte = (c, r = .8) => new THREE.MeshStandardMaterial({ color: col(c), roughness: r });
 
-  /* ---------- Modelle (Einheit ≈ 10 cm) ---------- */
-  function displayModel(o) {
-    const g = new THREE.Group();
-    const W = 3.2, H = 2.1, D = .16;
-    const body = new THREE.Mesh(new RoundedBoxGeometry(W, H, D, 10, .075), housing(o.body)); g.add(body);
-    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: .08, clearcoat: 1, clearcoatRoughness: .03 });
-    const bezel = new THREE.Mesh(new RoundedBoxGeometry(W - .09, H - .09, .02, 8, .009), glassMat);
-    bezel.position.z = D / 2 + .002; g.add(bezel);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(W - .27, (W - .27) * 1344 / 2048), new THREE.MeshPhysicalMaterial({
-      color: 0x161616, map: screenTex(), emissiveMap: screenTex(), emissive: 0xffffff, emissiveIntensity: 1.05, roughness: .3, metalness: 0, clearcoat: .3, clearcoatRoughness: .06, envMapIntensity: .25,
-    }));
-    screen.position.z = D / 2 + .014; g.add(screen);
-    const camDot = new THREE.Mesh(new THREE.CircleGeometry(.022, 24), new THREE.MeshPhysicalMaterial({ color: 0x15181c, roughness: .1, clearcoat: 1 }));
-    camDot.position.set(0, H / 2 - .07, D / 2 + .013); g.add(camDot);
-    return { group: g, w: W, h: H, d: D };
+  /* ---------- Modelle (Einheit ≈ 10 cm) – Version 3 nach dem echten AYVO-Gerät ----------
+     Weiche „Kissen“-Form statt Kiste, durchgehende Glasfront mit Spiegelung,
+     echtes Leuchten (weiche Licht-Wolken) an den Lichtleisten. */
+  function rrShape(w, h, r) {
+    const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+    s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
   }
-
-  /* Strick-Stoff für den Standfuß */
-  function knitTex(c) {
-    return canvasTex(512, 512, (g, w, h) => {
-      g.fillStyle = c; g.fillRect(0, 0, w, h);
-      const light = isLight(c);
-      for (let y = 0; y < h; y += 8) for (let x = (y / 8) % 2 ? 4 : 0; x < w; x += 8) {
-        g.fillStyle = light ? 'rgba(0,0,0,.10)' : 'rgba(255,255,255,.07)'; g.beginPath(); g.ellipse(x + 3, y + 4, 2.6, 3.4, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = light ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.05)'; g.beginPath(); g.ellipse(x + 2.4, y + 3, 1.2, 1.6, 0, 0, Math.PI * 2); g.fill();
-      }
+  // Punkte auf einem abgerundeten Rechteck (gleichmäßig verteilt) – für weiche Übergänge (Loft)
+  function rrPoints(w, h, r, n) {
+    const pts = rrShape(w, h, Math.min(r, w / 2 - .001, h / 2 - .001)).getSpacedPoints(n); pts.pop(); return pts;
+  }
+  // Fläche zwischen mehreren Querschnitten aufspannen (wie ein gegossenes Teil)
+  function loft(sections, n = 96, capBottom = true, capTop = true) {
+    const pos = [], idx = [];
+    sections.forEach(({ w, d, r, y, z = 0 }) => rrPoints(w, d, r, n).forEach(p => pos.push(p.x, y, p.y + z)));
+    for (let s = 0; s < sections.length - 1; s++) for (let i = 0; i < n; i++) {
+      const a = s * n + i, b = s * n + (i + 1) % n, c = a + n, e = b + n; idx.push(a, c, b, b, c, e);
+    }
+    const cap = (s, flip) => { const ci = pos.length / 3; const sec = sections[s]; pos.push(0, sec.y, sec.z || 0); for (let i = 0; i < n; i++) { const a = s * n + i, b = s * n + (i + 1) % n; flip ? idx.push(ci, b, a) : idx.push(ci, a, b); } };
+    if (capBottom) cap(0, false); if (capTop) cap(sections.length - 1, true);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  let GLOW = null;
+  function glowTex() {
+    return GLOW ||= canvasTex(256, 256, (g, w) => {
+      const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.55)'); r.addColorStop(.6, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r; g.fillRect(0, 0, w, w);
     });
   }
+  // Weiche Licht-Wolke (funktioniert auch auf durchsichtigem Hintergrund)
+  function glow(w, h, opacity = .8, color = '#4d8dff') {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: glowTex(), color: col(color), transparent: true, opacity, depthWrite: false, toneMapped: false })); m.material.userData.led = 'glow';
+    m.userData.noFit = true; m.renderOrder = 2; return m;
+  }
+  let SHEEN = null;
+  function sheenTex() {
+    return SHEEN ||= canvasTex(512, 512, (g, w, h) => {
+      const l = g.createLinearGradient(0, 0, w, h);
+      l.addColorStop(0, 'rgba(255,255,255,.16)'); l.addColorStop(.3, 'rgba(255,255,255,.04)'); l.addColorStop(.42, 'rgba(255,255,255,0)'); l.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = l; g.fillRect(0, 0, w, h);
+    });
+  }
+  const LEDMAT = () => { const m = new THREE.MeshBasicMaterial({ color: col('#9cc2ff'), toneMapped: false }); m.userData.led = 'core'; return m; };
+  /* v7: Gehäuse wie eloxiertes Aluminium (dunkel) bzw. matte Keramik (hell).
+     Dunkle Farben bekommen etwas Metall-Anteil, damit die Rundungen Licht fangen
+     und die Form auch auf schwarzem Hintergrund lesbar bleibt. */
+  const softTouch = c => isLight(c)
+    ? new THREE.MeshPhysicalMaterial({ color: col(c), roughness: .46, metalness: 0, clearcoat: .35, clearcoatRoughness: .25 })
+    : new THREE.MeshPhysicalMaterial({ color: col(c).lerp(col('#2a2d33'), .35), roughness: .34, metalness: .62, clearcoat: .7, clearcoatRoughness: .14, envMapIntensity: 1.25 });
+  // Polierte Fase am Glasrand (die feine helle Kante, die das Gerät hochwertig wirken lässt)
+  function edgeRing(w, h, r, t, c) {
+    const s = rrShape(w, h, r); s.holes.push(new THREE.Path(rrShape(w - t * 2, h - t * 2, Math.max(.01, r - t)).getPoints(64).reverse()));
+    return new THREE.Mesh(new THREE.ShapeGeometry(s, 32), new THREE.MeshPhysicalMaterial({ color: col(c), metalness: 1, roughness: .18, envMapIntensity: 1.6 }));
+  }
 
-  function standModel(o, withDisplay) {
+  function displayModel(o) {
     const g = new THREE.Group();
-    const fab = knitTex(o.body); fab.wrapS = fab.wrapT = THREE.RepeatWrapping; fab.repeat.set(26, 3);
-    const fabric = new THREE.MeshStandardMaterial({ color: col(o.body).multiplyScalar(isLight(o.body) ? .93 : 1.1), map: fab, bumpMap: fab, bumpScale: 3, roughness: .95 });
-    const pts = []; const Hh = .5, R = .74;
-    for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI / 2; pts.push(new THREE.Vector2(R - .06 + Math.sin(a) * .06, .06 - Math.cos(a) * .06 + .0)); }
-    pts.push(new THREE.Vector2(R, Hh - .08));
-    for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI / 2; pts.push(new THREE.Vector2(R - .08 + Math.cos(a) * .08, Hh - .08 + Math.sin(a) * .08)); }
-    pts.unshift(new THREE.Vector2(0, 0)); pts.push(new THREE.Vector2(0, Hh));
-    const ped = new THREE.Mesh(new THREE.LatheGeometry(pts, 96), fabric); ped.scale.set(1.3, 1, .9); g.add(ped);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(R * .98, R * .98, .03, 96), housing(o.body)); top.scale.set(1.3, 1, .9); top.position.y = Hh + .005; g.add(top);
-    const neck = new THREE.Mesh(new RoundedBoxGeometry(.9, .5, .12, 6, .05), housing(o.body)); neck.position.set(0, Hh + .2, -.05); neck.rotation.x = -.12; g.add(neck);
-    if (withDisplay) {
-      const d = displayModel(o).group; d.position.set(0, Hh + 1.12, .02); d.rotation.x = -.1; g.add(d);
-    }
-    g.add(blob(withDisplay ? 4.4 : 3.2, 2.4, .75));
+    const W = 3.2, H = 2.05, R = .3, depth = .2, bev = .17;
+    // Gehäuse: Kissen-Form (große, weiche Fase rundherum)
+    const geo = new THREE.ExtrudeGeometry(rrShape(W - 2 * bev, H - 2 * bev, R - bev * .6), { depth, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 16, curveSegments: 24 });
+    geo.translate(0, 0, -depth / 2 - .06);
+    const body = new THREE.Mesh(geo, softTouch(o.body)); body.userData.ex = -1.1; g.add(body);
+    const front = depth / 2 - .06 + bev; // vorderste Kante
+    // Glasfront: eine durchgehende, glänzende Fläche
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x020305, roughness: .05, metalness: 0, clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: 1.4 });
+    const glass = new THREE.Mesh(new THREE.ShapeGeometry(rrShape(W - .2, H - .2, R - .08), 24), glassMat); glass.position.z = front + .003; glass.userData.ex = .35; g.add(glass);
+    const rim = edgeRing(W - .19, H - .19, R - .075, .022, isLight(o.body) ? '#c9ccd2' : '#7d838e'); rim.position.z = front + .0045; rim.userData.ex = .35; rim.userData.noFit = true; g.add(rim);
+    // Innenleben (nur in der Explosionsansicht sichtbar, schematisch)
+    const pcb = new THREE.Mesh(new RoundedBoxGeometry(W - .9, H - .8, .04, 2, .01), new THREE.MeshStandardMaterial({ color: col('#1d5c3a'), roughness: .5, metalness: .2 })); pcb.position.z = 0; pcb.userData.ex = -.35; pcb.userData.inner = true; g.add(pcb);
+    for (let i = 0; i < 6; i++) { const chip = new THREE.Mesh(new RoundedBoxGeometry(.28, .2, .04, 2, .01), matte('#0c0d10', .4)); chip.position.set(-.9 + (i % 3) * .55, -.25 + Math.floor(i / 3) * .45, .04); chip.userData.ex = -.35; chip.userData.inner = true; g.add(chip); }
+    [-1, 1].forEach(s => { const sp = new THREE.Mesh(new THREE.CylinderGeometry(.26, .26, .1, 40), metal('#3a3f4a', .5)); sp.rotation.x = Math.PI / 2; sp.position.set(s * 1.05, -.35, -.12); sp.userData.ex = -.7; sp.userData.inner = true; g.add(sp); });
+    // Bildschirm (leicht nach oben versetzt, unten breiterer Rand)
+    const sw = W - .58, shh = sw * 1280 / 2048;
+    const screen = new THREE.Mesh(new THREE.ShapeGeometry(rrShape(sw, shh, .06), 8), new THREE.MeshBasicMaterial({ map: screenTex(), toneMapped: false }));
+    const uv = screen.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / sw + .5, uv.getY(i) / shh + .5);
+    screen.position.set(0, .07, front + .007); screen.userData.ex = .2; screen.userData.screen = true; g.add(screen);
+    const sheen = new THREE.Mesh(new THREE.ShapeGeometry(rrShape(W - .3, H - .3, R - .12), 24), new THREE.MeshBasicMaterial({ map: sheenTex(), transparent: true, depthWrite: false }));
+    const su = sheen.geometry.attributes.uv; for (let i = 0; i < su.count; i++) su.setXY(i, su.getX(i) / (W - .3) + .5, su.getY(i) / (H - .3) + .5);
+    sheen.position.z = front + .011; sheen.userData.noFit = true; sheen.userData.ex = .35; g.add(sheen);
+    // Lichtleisten + Leuchten
+    const led1 = new THREE.Mesh(new RoundedBoxGeometry(.5, .028, .01, 3, .006), LEDMAT()); led1.position.set(0, -H / 2 + .2, front + .009); led1.userData.ex = .35; g.add(led1);
+    const g1 = glow(1.4, .34, .85); g1.position.set(0, -H / 2 + .2, front + .013); g1.userData.ex = .35; g.add(g1);
+    const led2 = new THREE.Mesh(new RoundedBoxGeometry(.012, .56, .05, 3, .005), LEDMAT()); led2.position.set(W / 2 - .005, .14, -.04); led2.userData.ex = -1.1; g.add(led2);
+    const g2 = glow(.5, 1.5, .7); g2.position.set(W / 2 + .02, .14, -.04); g2.rotation.y = Math.PI / 2; g2.userData.ex = -1.1; g.add(g2);
+    // Leichter Schein des Bildschirms nach vorn
+    const halo = glow(W * 1.25, H * 1.15, .16); halo.position.set(0, 0, -.45); halo.userData.ex = -1.1; g.add(halo);
+    return { group: g, w: W, h: H, d: front + .45 };
+  }
+
+  /* Tischständer (wie auf dem Foto): flacher, weicher Fuß + nach unten breiter werdender Hals */
+  function standBase(o) {
+    // v7: flache, ovale Bodenplatte + schlanker Arm, der leicht nach hinten geneigt ist
+    const g = new THREE.Group(); const mat = softTouch(o.body);
+    const foot = new THREE.Mesh(new THREE.ExtrudeGeometry(rrShape(1.75, 1.0, .5), { depth: .03, bevelEnabled: true, bevelThickness: .04, bevelSize: .045, bevelSegments: 12, curveSegments: 40 }), mat);
+    foot.rotation.x = -Math.PI / 2; foot.position.y = .045; g.add(foot);
+    const pad = new THREE.Mesh(new THREE.ExtrudeGeometry(rrShape(1.5, .78, .38), { depth: .004, bevelEnabled: false, curveSegments: 40 }), matte('#050506', .9));
+    pad.rotation.x = -Math.PI / 2; pad.position.y = .004; g.add(pad);
+    const secs = []; const N = 16;
+    for (let k = 0; k <= N; k++) { const t = k / N, e = 1 - Math.pow(1 - t, 2); secs.push({ w: .98 - .36 * e, d: .3 - .14 * e, r: .14 - .07 * e, y: .1 + t * .8, z: -.06 - t * .2 }); }
+    const neck = new THREE.Mesh(loft(secs, 96), mat); g.add(neck);
+    return g;
+  }
+  function standModel(o, withDisplay) {
+    const g = new THREE.Group(); g.add(standBase(o));
+    if (withDisplay) { const d = displayModel(o).group; d.position.set(0, 1.5, .08); d.rotation.x = -.12; g.add(d); const pool = glow(3.2, 1.6, .35); pool.rotation.x = -Math.PI / 2; pool.position.set(0, .012, .5); g.add(pool); }
+    g.add(blob(withDisplay ? 4 : 3, 2.1, .7));
     return g;
   }
 
+  /* Wandhalterung: flache Wandplatte + weicher Halteblock */
+  function wallBracket(o) {
+    const g = new THREE.Group(); const mat = softTouch(o.body);
+    const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(rrShape(1.0, 1.3, .2), { depth: .04, bevelEnabled: true, bevelThickness: .03, bevelSize: .03, bevelSegments: 6, curveSegments: 24 }), mat); g.add(plate);
+    const block = new THREE.Mesh(new THREE.ExtrudeGeometry(rrShape(.56, .82, .16), { depth: .16, bevelEnabled: true, bevelThickness: .08, bevelSize: .08, bevelSegments: 10, curveSegments: 24 }), mat); block.position.z = .1; g.add(block);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.07, .012, 12, 48), new THREE.MeshPhysicalMaterial({ color: col(isLight(o.body) ? '#b9bcc4' : '#6a7080'), metalness: 1, roughness: .25 })); ring.position.set(0, .1, .345); g.add(ring);
+    return g;
+  }
   function wallmountModel(o) {
-    const g = new THREE.Group();
-    const plate = new THREE.Mesh(new RoundedBoxGeometry(2.0, 1.2, .08, 6, .04), housing(o.body)); g.add(plate);
-    const railMat = metal(isLight(o.body) ? '#bdbdc2' : '#3a3a3e', .35);
-    [-.32, .32].forEach(y => { const r = new THREE.Mesh(new RoundedBoxGeometry(1.6, .1, .1, 4, .04), railMat); r.position.set(0, y, .08); g.add(r); });
-    [-.75, .75].forEach(x => [-.42, .42].forEach(y => { const s = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .03, 20), matte('#555', .5)); s.rotation.x = Math.PI / 2; s.position.set(x, y, .045); g.add(s); }));
-    g.rotation.y = -.35; g.position.y = 1.2;
-    const out = new THREE.Group(); out.add(g); out.add(blob(2.8, 1.6, .55));
+    const out = new THREE.Group(); const g = wallBracket(o); g.rotation.y = -.55; g.position.y = 1.05; out.add(g); out.add(blob(2.2, 1.4, .5));
     return out;
   }
 
@@ -150,18 +252,18 @@ window.AyvoVisual = (() => {
       if (o.mount === 'stand') return standModel(o, true);
       const out = new THREE.Group();
       const d = displayModel(o).group;
-      if (o.mount === 'wall') {
-        const wm = new THREE.Mesh(new RoundedBoxGeometry(1.6, .9, .06, 4, .03), housing(o.body)); wm.position.z = -.12; d.add(wm);
-      }
+      if (o.mount === 'wall') { const b = wallBracket(o); b.position.z = -.75; b.scale.setScalar(.9); d.add(b); }
       d.position.y = 1.25; d.rotation.y = -.18; out.add(d); out.add(blob(3.8, 1.4, .5));
       return out;
     },
+    // Mini: gleiche Form, kleiner (für den Vergleich und ein späteres Produkt)
+    mini(o) { const out = new THREE.Group(); const s = standModel(o, true); s.scale.setScalar(.72); out.add(s); const ghost = new THREE.Mesh(new THREE.BoxGeometry(3.3, 3.2, 1.2), new THREE.MeshBasicMaterial({ visible: false })); ghost.position.y = 1.6; out.add(ghost); return out; }, // unsichtbarer Rahmen = gleicher Bildausschnitt wie das große Display
     stand: o => standModel(o, false),
     wallmount: o => wallmountModel(o),
     bundle(o) {
       const out = new THREE.Group();
       const s = standModel(o, true); s.position.set(-.3, 0, 0); out.add(s);
-      const w = wallmountModel(o); w.scale.setScalar(.7); w.position.set(2.2, 0, -.6); out.add(w);
+      const w = wallmountModel(o); w.scale.setScalar(.8); w.position.set(2.4, 0, -.6); out.add(w);
       return out;
     },
   };
@@ -208,23 +310,6 @@ window.AyvoVisual = (() => {
     const d = displayModel(o).group; d.position.set(0, 4.15, -1.1); g.add(d);
     return { group: g, cam: { pos: [2.2, 3.5, 8.6], target: [0, 3.1, -1] }, sun: [-7, 9, 6] };
   }
-  function roomKitchen(o) {
-    const g = new THREE.Group();
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 14), matte('#f1eee9', .95)); wall.position.set(0, 7, -1.6); g.add(wall);
-    // Fliesenspiegel
-    const tiles = canvasTex(1024, 512, (c, w, h) => { c.fillStyle = '#f7f5f2'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(0,0,0,.07)'; c.lineWidth = 3; for (let x = 0; x < w; x += 64) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } for (let y = 0; y < h; y += 32) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } });
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.2), new THREE.MeshStandardMaterial({ map: tiles, roughness: .3 })); back.position.set(0, 4.3, -1.58); g.add(back);
-    const counter = new THREE.Mesh(new RoundedBoxGeometry(16, .22, 3.2, 3, .04), new THREE.MeshPhysicalMaterial({ color: col('#e8e6e1'), roughness: .25, clearcoat: .6 })); counter.position.set(0, 2.6, 0); g.add(counter);
-    const fronts = new THREE.Mesh(new THREE.BoxGeometry(16, 2.5, 3), matte('#55604f', .6)); fronts.position.set(0, 1.25, .05); g.add(fronts);
-    for (let i = -3; i <= 3; i++) { const h = new THREE.Mesh(new THREE.BoxGeometry(.9, .04, .04), metal('#c8c8c8', .3)); h.position.set(i * 2.2, 2.2, 1.57); g.add(h); }
-    const floorTex = woodTex(); floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(3, 3);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshStandardMaterial({ map: floorTex, roughness: .55 })); floor.rotation.x = -Math.PI / 2; floor.position.z = 6; g.add(floor);
-    const s = standModel(o, true); s.position.set(-.6, 2.71, -.3); s.rotation.y = .25; s.children.filter(c => c.userData.noFit).forEach(c => s.remove(c)); g.add(s);
-    const bowl = new THREE.Mesh(new THREE.SphereGeometry(.7, 40, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: col('#efe8de'), roughness: .5, side: THREE.DoubleSide })); bowl.position.set(2.6, 3.4, 0); g.add(bowl);
-    ['#e3a84a', '#d9822b', '#9bb35a'].forEach((c, i) => { const f = new THREE.Mesh(new THREE.SphereGeometry(.26, 24, 16), new THREE.MeshStandardMaterial({ color: col(c), roughness: .5 })); f.position.set(2.45 + i * .2, 3.05 + (i % 2) * .12, (i - 1) * .2); g.add(f); });
-    const p = plant(); p.position.set(-4.2, 2.71, -.5); p.scale.setScalar(.9); g.add(p);
-    return { group: g, cam: { pos: [2.4, 4.9, 7.6], target: [-.4, 3.75, -.4] }, sun: [-6, 10, 7] };
-  }
   /* Studio: nahtloser Hintergrund + Fensterlicht (wie ein Fotostudio) */
   function cyclorama(color = '#ecebe8') {
     const R = 3, xs = [-30, 30], path = [];
@@ -250,53 +335,81 @@ window.AyvoVisual = (() => {
     }, false);
   }
   function studioLights(scene, cfg) {
-    const spot = new THREE.SpotLight(0xfff6ea, cfg.spot ?? 9, 0, .5, .55, 0);
+    const spot = new THREE.SpotLight(cfg.warm ?? 0xfff6ea, cfg.spot ?? 9, 0, .5, .55, 0);
     spot.position.set(...(cfg.from || [-10, 9, 7])); spot.target.position.set(...(cfg.to || [1.5, 2.5, -3]));
     spot.map = goboTex(); spot.castShadow = true; spot.shadow.mapSize.set(2048, 2048); spot.shadow.bias = -.0003; spot.shadow.normalBias = .02; spot.shadow.radius = 6;
     Object.assign(spot.shadow.camera, { near: 4, far: 40 });
     scene.add(spot, spot.target);
     const fill = new THREE.DirectionalLight(0xffffff, cfg.fill ?? .55); fill.position.set(-1, 11, 7); scene.add(fill);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d4ce, cfg.hemi ?? .55));
+    scene.add(new THREE.HemisphereLight(0xc9d6ff, 0x1a1f2a, cfg.hemi ?? .55));
     scene.environmentIntensity = cfg.env ?? .45;
   }
+  /* Nachtlicht wie auf dem Produktfoto: dunkles Blau, kühles Licht, blauer Schein hinter dem Gerät */
+  function blueGlow(g, x, y, z, i = 6, d = 7) { const l = new THREE.PointLight(0x4d8dff, i, d, 1.6); l.position.set(x, y, z); g.add(l); return l; }
+  const NIGHT = { from: [-9, 10, 8], to: [1, 2.5, -2], spot: 4.2, fill: .22, hemi: .28, env: .32, warm: 0xdfe6ff };
   function studioStand(o) {
     const g = new THREE.Group();
-    g.add(cyclorama());
+    g.add(cyclorama('#1a2130'));
     const s = standModel(o, true); s.rotation.y = -.12; g.add(s);
-    return { group: g, cam: { pos: [0, 2.1, 16], target: [0, 1.4, 0] }, fov: 15, studio: { from: [-11, 10, 8], to: [2, 3, -3] } };
+    blueGlow(g, 1.9, 1.6, -1.2, 9, 6); blueGlow(g, -1.6, .4, .8, 2.5, 4);
+    return { group: g, cam: { pos: [0, 2.1, 16], target: [0, 1.4, 0] }, fov: 15, studio: NIGHT };
   }
   function studioWall(o) {
     const g = new THREE.Group();
-    const wall = cyclorama('#ebe9e5'); g.add(wall);
-    const d = displayModel(o).group; d.position.set(.4, 3.9, -2.9); g.add(d);
-    const shelf = new THREE.Mesh(new RoundedBoxGeometry(5.6, .16, 1.0, 4, .04), new THREE.MeshStandardMaterial({ map: woodTex('#b98d62'), roughness: .5 })); shelf.position.set(-.2, 1.7, -2.45); g.add(shelf);
-    const vase = new THREE.Mesh(new THREE.LatheGeometry([[.001, 0], [.22, 0], [.28, .26], [.2, .66], [.1, .84], [.12, .92], [.001, .92]].map(p => new THREE.Vector2(p[0], p[1])), 48), new THREE.MeshPhysicalMaterial({ color: col('#1f1f22'), roughness: .3, clearcoat: .6 }));
+    const wall = cyclorama('#1c2332'); g.add(wall);
+    const d = displayModel(o).group; d.position.set(.4, 3.9, -2.75); g.add(d);
+    const wm = wallBracket(o); wm.position.set(.4, 3.9, -3.5); wm.scale.setScalar(.9); g.add(wm);
+    const shelf = new THREE.Mesh(new RoundedBoxGeometry(5.6, .16, 1.0, 4, .04), new THREE.MeshStandardMaterial({ map: woodTex('#5a4434'), roughness: .5 })); shelf.position.set(-.2, 1.7, -2.45); g.add(shelf);
+    const vase = new THREE.Mesh(new THREE.LatheGeometry([[.001, 0], [.22, 0], [.28, .26], [.2, .66], [.1, .84], [.12, .92], [.001, .92]].map(p => new THREE.Vector2(p[0], p[1])), 48), new THREE.MeshPhysicalMaterial({ color: col('#11141a'), roughness: .3, clearcoat: .6 }));
     vase.position.set(-2.1, 1.78, -2.45); g.add(vase);
     const p = plant(); p.position.set(5.2, 0, -1.6); p.scale.setScalar(1.7); g.add(p);
-    return { group: g, cam: { pos: [1, 3.7, 10.5], target: [.3, 3.3, -2.5] }, fov: 26, studio: { from: [-12, 11, 6], to: [1, 3.5, -3], spot: 8 } };
+    blueGlow(g, 2.3, 4.0, -2.6, 10, 5); blueGlow(g, .4, 2.6, -2.4, 4, 3.5);
+    return { group: g, cam: { pos: [1, 3.7, 10.5], target: [.3, 3.3, -2.5] }, fov: 26, studio: { ...NIGHT, from: [-12, 11, 6], to: [1, 3.5, -3] } };
+  }
+  /* Wohnzimmer am Abend (ersetzt die helle Küche): Sideboard aus dunklem Holz, Pflanze, Fenster */
+  function roomKitchen(o) {
+    const g = new THREE.Group();
+    g.add(cyclorama('#1b2231'));
+    const top = new THREE.Mesh(new RoundedBoxGeometry(12, .22, 2.6, 4, .05), new THREE.MeshStandardMaterial({ map: woodTex('#4a3628'), roughness: .38 })); top.position.set(0, 2.4, -.6); g.add(top);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(11.8, 2.3, 2.4), matte('#141821', .7)); body.position.set(0, 1.15, -.6); g.add(body);
+    const s = standModel(o, true); s.position.set(.6, 2.51, -.5); s.rotation.y = -.3; s.children.filter(c => c.userData.noFit).forEach(c => s.remove(c)); g.add(s);
+    const p = plant(); p.position.set(-3.6, 2.51, -1.1); p.scale.setScalar(1.15); p.children[0].material = new THREE.MeshPhysicalMaterial({ color: col('#2a2f3a'), roughness: .6 }); g.add(p);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.2, .12), matte('#0b0d12', .6)); frame.position.set(5.2, 5.6, -2.85); g.add(frame);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.9), new THREE.MeshStandardMaterial({ color: 0x0f1a2e, emissive: col('#22314f'), emissiveIntensity: .6 })); pane.position.set(5.2, 5.6, -2.78); g.add(pane);
+    blueGlow(g, 2.4, 3.4, -1.6, 12, 6); blueGlow(g, .6, 2.7, .6, 3, 3);
+    return { group: g, cam: { pos: [1.4, 4.9, 9.4], target: [.2, 3.5, -.6] }, fov: 30, studio: { ...NIGHT, from: [-10, 11, 8], to: [0, 2.6, -1], spot: 3.6 } };
   }
   const ROOMS = { wall: roomWall, kitchen: roomKitchen, studio: studioStand, studiowall: studioWall };
 
   /* ---------- Bühne ---------- */
+  // v6.3 (schneller): Live-Ansichten rechnen mit höchstens 1,5-facher Pixeldichte (statt 2) –
+  // sieht gleich scharf aus, braucht aber fast die Hälfte an Rechenarbeit.
+  const LIVE_DPR = Math.min(window.devicePixelRatio || 1, 1.5);
   function newRenderer(canvas, w, h, preserve) {
-    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: !!preserve });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.setSize(w, h, false);
+    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: !!preserve, powerPreference: 'high-performance' });
+    r.setPixelRatio(LIVE_DPR); r.setSize(w, h, false);
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     return r;
   }
+  // Umgebungslicht nur EINMAL pro Zeichenfläche rechnen (war vorher bei jedem Bild neu = langsam)
+  const ENV = new WeakMap();
+  function envFor(renderer) {
+    let t = ENV.get(renderer);
+    if (!t) { const pm = new THREE.PMREMGenerator(renderer); t = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); ENV.set(renderer, t); }
+    return t;
+  }
   function makeScene(renderer, sun = [4, 9, 5], room = false, studio = null) {
     const scene = new THREE.Scene();
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture;
+    scene.environment = envFor(renderer);
     if (studio) { studioLights(scene, studio); return scene; }
     scene.environmentIntensity = room ? .7 : .85;
     const key = new THREE.DirectionalLight(room ? 0xfff1e0 : 0xffffff, room ? 1.8 : 1.5); key.position.set(...sun); key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .02;
+    key.shadow.mapSize.set(renderer.userData?.live ? 1024 : 2048, renderer.userData?.live ? 1024 : 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .02;
     Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
     scene.add(key);
     if (!room) {
-      const rim = new THREE.DirectionalLight(0xdfe8ff, .7); rim.position.set(-6, 4, -5); scene.add(rim);
+      const rim = new THREE.DirectionalLight(0x8fb4ff, 1.2); rim.position.set(-6, 5, -5); scene.add(rim); const rim2 = new THREE.DirectionalLight(0x4d8dff, 1.2); rim2.position.set(6, 2.5, -4); scene.add(rim2); const top = new THREE.DirectionalLight(0xffffff, .8); top.position.set(0, 10, 1); scene.add(top);
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: .1 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
     } else {
       const fill = new THREE.HemisphereLight(0xfff8ef, 0xcab89f, .5); scene.add(fill);
@@ -304,7 +417,7 @@ window.AyvoVisual = (() => {
     return scene;
   }
   const shadowsOn = g => g.traverse(o => { if (o.isMesh && o.userData.backdrop) o.receiveShadow = true; else if (o.isMesh && !o.userData.noFit && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
-  function dispose(g) { g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); [].concat(o.material).forEach(m => { if (m.map && m.map !== SCREEN && m.map !== BLOB && m.map !== GOBO) m.map.dispose(); m.dispose(); }); } }); }
+  function dispose(g) { g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); [].concat(o.material).forEach(m => { if (m.map && ![SCREEN, BLOB, GOBO, GLOW, SHEEN].includes(m.map)) m.map.dispose(); m.dispose(); }); } }); }
 
   const DIRS = [[.55, .3, .85], [-.85, .25, .5], [.05, .12, 1], [.9, .2, -.2]];
   function fit(cam, group, dirIdx = 0, fill = .8) {
@@ -337,11 +450,39 @@ window.AyvoVisual = (() => {
     else fit(cam, group, view, .95);
     shot.r.render(scene, cam);
     const url = isRoom ? shot.c.toDataURL('image/jpeg', .9) : shot.c.toDataURL('image/png');
-    scene.remove(group); dispose(group); scene.environment.dispose();
-    cache.set(key, url);
+    scene.remove(group); dispose(group);
+    cache.set(key, url); keep(key, url);
     return url;
   }
   const cached = (kind, look, w = 1200, h = 900, view = 0) => cache.get(JSON.stringify([kind, look, w, h, view]));
+
+  /* v6.3: Fertige Bilder im Browser merken (IndexedDB). Beim nächsten Besuch sind sie sofort da,
+     statt neu gerechnet zu werden. Ändert sich das 3D-Modell, VERSION erhöhen. */
+  const VERSION = 'ayvo3d-v7';
+  let idbP = null;
+  function idb() {
+    if (!idbP) idbP = new Promise(res => {
+      try { const r = indexedDB.open('ayvo-3d-bilder', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null); }
+      catch { res(null); }
+    });
+    return idbP;
+  }
+  function keep(key, url) {
+    idb().then(d => { if (!d) return; try { d.transaction('img', 'readwrite').objectStore('img').put(url, VERSION + key); } catch { } });
+  }
+  // Alle gemerkten Bilder einmal laden (höchstens ~1 s warten, sonst ohne weitermachen)
+  const warm = new Promise(done => {
+    setTimeout(done, 1000);
+    idb().then(d => {
+      if (!d) return done();
+      try {
+        const rq = d.transaction('img', 'readonly').objectStore('img').openCursor(); const old = [];
+        rq.onsuccess = () => { const c = rq.result; if (!c) { done(); if (old.length) try { const st = d.transaction('img', 'readwrite').objectStore('img'); old.forEach(k => st.delete(k)); } catch { } return; }
+          if (String(c.key).startsWith(VERSION)) cache.set(String(c.key).slice(VERSION.length), c.value); else old.push(c.key); c.continue(); };
+        rq.onerror = () => done();
+      } catch { done(); }
+    });
+  });
 
   /* ---------- Live-Ansicht (drehbar) ---------- */
   function viewer(container, { interactive = true, autoSpin = true } = {}) {
@@ -350,14 +491,42 @@ window.AyvoVisual = (() => {
     container.appendChild(canvas);
     const size = () => [container.clientWidth || 800, container.clientHeight || 600];
     let [w, h] = size();
-    const r = newRenderer(canvas, w, h);
+    const r = newRenderer(canvas, w, h); r.userData = { live: true };
     let scene = null, current = null, kindNow = null, fitInfo = null, camGoal = null, targetGoal = null, running = false, raf = 0, room = null;
     const cam = new THREE.PerspectiveCamera(28, w / h, .1, 200);
     let controls = null;
     if (interactive) {
       controls = new OrbitControls(cam, canvas);
       Object.assign(controls, { enableDamping: true, dampingFactor: .08, enablePan: false, enableZoom: false, autoRotate: autoSpin, autoRotateSpeed: .9, maxPolarAngle: Math.PI / 2 - .04 });
-      controls.addEventListener('start', () => { controls.autoRotate = false; camGoal = null; });
+      controls.addEventListener('start', () => { controls.autoRotate = false; camGoal = null; orbitGoal = null; });
+    }
+    // Antippen des Bildschirms erkennen (kein Ziehen)
+    let tapCb = null, down = null; const ray = new THREE.Raycaster();
+    canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    canvas.addEventListener('pointerup', e => {
+      if (!down || !tapCb || !current) return; const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]); down = null; if (moved > 6) return;
+      const rc = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - rc.left) / rc.width * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1), cam);
+      const hit = ray.intersectObject(current, true).find(h => h.object.userData.screen);
+      if (hit && hit.uv) tapCb(screenHit(hit.uv), hit.uv);
+    });
+    // Zustände, die nach einem Modellwechsel erhalten bleiben
+    let exT = 0, ledNow = '#4d8dff', moodT = null, orbitGoal = null, rgb = false, moodLights = null;
+    function applyExplode() {
+      if (!current) return;
+      current.traverse(o => { if (o.userData.ex == null) return; if (o.userData.z0 == null) o.userData.z0 = o.position.z; o.position.z = o.userData.z0 + o.userData.ex * exT; });
+    }
+    function applyLed(c) {
+      if (!current) return; const cc = col(c);
+      current.traverse(o => { if (!o.isMesh || !o.material.userData.led) return; if (o.material.userData.led === 'glow') o.material.color.copy(cc); else o.material.color.copy(cc.clone().lerp(new THREE.Color(1, 1, 1), .45)); });
+    }
+    function applyMood() {
+      if (moodT == null || !scene) return;
+      if (!moodLights || moodLights.scene !== scene) {
+        const key = new THREE.DirectionalLight(0xffd6a0, 0); key.position.set(4, 7, 6);
+        const hemi = new THREE.HemisphereLight(0xfff1dc, 0x3a3226, 0); scene.add(key, hemi); moodLights = { scene, key, hemi };
+      }
+      const day = 1 - moodT; moodLights.key.intensity = day * 2.4; moodLights.hemi.intensity = day * 1.1;
+      r.toneMappingExposure = .95 + day * .25;
     }
     function set(kind, look) {
       const isRoom = kind.startsWith('room:');
@@ -365,7 +534,7 @@ window.AyvoVisual = (() => {
       if (current) { scene.remove(current); dispose(current); }
       room = isRoom ? ROOMS[kind.slice(5)](look) : null;
       current = room ? room.group : (MODELS[kind] || MODELS.display)(look);
-      shadowsOn(current); scene.add(current);
+      shadowsOn(current); scene.add(current); applyExplode(); applyLed(ledNow); applyMood();
       cam.fov = room?.fov || (isRoom ? 32 : 28); cam.updateProjectionMatrix();
       if (kind !== kindNow) {
         kindNow = kind;
@@ -386,13 +555,25 @@ window.AyvoVisual = (() => {
       const [nw, nh] = size();
       if (nw !== w || nh !== h) { w = nw; h = nh; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (fitInfo && !room && current) fitInfo = fit(cam, current, 0, .86); }
       if (camGoal) { cam.position.lerp(camGoal, .08); if (cam.position.distanceTo(camGoal) < .01) camGoal = null; }
+      if (orbitGoal && fitInfo) { const s = new THREE.Spherical().setFromVector3(cam.position.clone().sub(fitInfo.target)); let d = orbitGoal.az - s.theta; d = Math.atan2(Math.sin(d), Math.cos(d)); s.theta += d * .12; s.phi += (orbitGoal.el - s.phi) * .12; s.radius += (fitInfo.dist * orbitGoal.zoom - s.radius) * .12; cam.position.copy(fitInfo.target).add(new THREE.Vector3().setFromSpherical(s)); cam.lookAt(fitInfo.target); }
+      if (rgb) { ledNow = '#' + new THREE.Color().setHSL((performance.now() / 4000) % 1, .85, .6).getHexString(); applyLed(ledNow); }
       if (room && !controls) { const t = performance.now() / 9000; cam.position.x = room.cam.pos[0] + Math.sin(t) * .8; cam.lookAt(fitInfo.target); }
       if (controls) controls.update();
       if (scene) r.render(scene, cam);
     }
-    return { set, view, start() { if (!running) { running = true; loop(); } }, stop() { running = false; cancelAnimationFrame(raf); } };
+    return { set, view,
+      onTap(cb) { tapCb = cb; },
+      explode(v) { exT = v; applyExplode(); },
+      led(c) { rgb = c === 'rgb'; if (!rgb) { ledNow = c; applyLed(c); } },
+      mood(v) { moodT = v; applyMood(); },
+      // Kamera um das Gerät fahren: az = Drehung (Bogenmaß), el = Höhe (0 = von oben, π/2 = seitlich), zoom = Abstand
+      orbit(az, el = 1.35, zoom = 1) { orbitGoal = { az, el, zoom }; if (controls) controls.autoRotate = false; },
+      spin(on) { if (controls) controls.autoRotate = !!on; },
+      start() { if (!running) { running = true; loop(); } }, stop() { running = false; cancelAnimationFrame(raf); },
+      // Version 4: WebGL-Kontext wieder freigeben, wenn die Seite gewechselt wird (sonst sammeln sich Kontexte an)
+      destroy() { running = false; cancelAnimationFrame(raf); if (current) { dispose(current); current = null; } controls?.dispose?.(); r.dispose(); r.forceContextLoss?.(); canvas.remove(); } };
   }
 
   function supported() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
-  return { render, cached, viewer, supported };
+  return { render, cached, viewer, supported, setScreen, warm, screenState: () => ({ ...SCR }) };
 })();

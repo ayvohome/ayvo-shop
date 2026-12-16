@@ -1,0 +1,50 @@
+{
+  "hinweis": "Vorlagen für Update-Texte. Wird NICHT automatisch gepostet – ein Mensch kopiert den Text, prüft ihn und veröffentlicht ihn selbst.",
+  "updates": [
+    {
+      "version": "7.0.0",
+      "datum": "2026-12-16",
+      "titel": "Neuer Look: ruhig, großzügig, das Gerät im Mittelpunkt",
+      "punkte": [
+        "Komplett neue Startseite mit großer 3D-Bühne und klarer Reihenfolge",
+        "Neues 3D-Modell: Aluminium-Gehäuse, polierte Glaskante, schlanker Standfuß",
+        "Neues Design-System: Systemschrift, Schwarz als Bühne, Ayvo-Blau als einziger Akzent",
+        "Handy: Sprache, Hell/Dunkel und Töne im Menü, größere Tipp-Flächen",
+        "Ayvo-Richtlinie: keine Emojis, kein Inline-CSS, strenge CSP, node scripts/check.js"
+      ]
+    },
+    {
+      "version": "6.2.0",
+      "datum": "2026-12-16",
+      "titel": "Shop nach Ayvo-Richtlinie aufgeräumt",
+      "punkte": [
+        "Keine Emojis mehr in der Oberfläche, nur noch Linien-Icons",
+        "Kein Inline-CSS mehr: strengere Sicherheitsregeln (CSP) im Browser",
+        "Größere Tipp-Flächen und 16-px-Eingabefelder auf dem Handy",
+        "Neuer Schnell-Check: node scripts/check.js"
+      ]
+    },
+    {
+      "version": "6.1.0",
+      "datum": "2026-12-16",
+      "titel": "Events, Wartungsmodus und neues Team-Panel",
+      "punkte": [
+        "Events wie Black Week oder Eröffnung mit Leiste und Countdown",
+        "Team-Panel mit Gruppen und Suche in der Seitenleiste",
+        "Artikel an der Kasse ändern oder entfernen",
+        "Daten sichern, wiederherstellen und zurücksetzen",
+        "Wartungsmodus und Rechtstext-Vorlagen mit Firmendaten"
+      ]
+    },
+    {
+      "version": "6.0.0",
+      "datum": "2026-12-16",
+      "titel": "Mollie, Rabattcodes und schnelleres Laden",
+      "punkte": [
+        "Online-Zahlung über Mollie (Preis rechnet immer der Server nach)",
+        "Rabattcodes mit Limits im Team-Panel",
+        "Schnellerer Start der Seite"
+      ]
+    }
+  ]
+}

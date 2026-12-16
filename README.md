@@ -1,12 +1,281 @@
-# AYVO Shop (Version 3)
+# AYVO Shop (Version 7)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
-Konfigurator wie bei großen Tech-Stores, Warenkorb, Kasse (als unverbindliche Anfrage)
-und ein geschütztes **Team-Panel unter `/team`**.
+Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
+geschütztes **Team-Panel unter `/team`**.
 
-> ⚠️ Alle Produkte, Preise und technischen Angaben sind **Beispieldaten**.
-> Die 3D-Bilder sind **Konzept-Darstellungen**, keine Produktfotos.
-> Es wird **nichts bezahlt**. Rechtstexte sind Platzhalter.
+> **Hinweis:** Alle Bilder sind **Demo-Darstellungen** (steht auch im Shop). Preise und Angaben
+> vor dem Start im Team-Panel prüfen. Rechtstexte sind **Vorlagen mit Platzhaltern** –
+> eigene Daten eintragen und rechtlich prüfen lassen.
+
+---
+
+## 7. Neu in Version 7 – neuer Look + Ayvo-Richtlinie
+
+**Design „Stille Bühne“** (angelehnt an ruhige Hardware-Seiten, nichts kopiert):
+- Startseite komplett neu: großes 3D-Gerät oben, eine klare Aussage, „Wand oder Tisch“,
+  Oberfläche ausprobieren, was es kann, Details, Zusammenstellen, Zubehör, Ablauf,
+  Warteliste, Fragen. Vorher war die Seite über 16.000 px lang mit vielen Spielereien,
+  jetzt ist sie kürzer und jede Sektion hat einen Zweck.
+- Design-Tokens unten in `public/assets/store.css` (Abschnitt „Designsystem v7“):
+  Systemschrift (SF Pro auf Apple-Geräten), Schwarz als Bühne, zwei Textstufen,
+  Ayvo-Blau als einziger Akzent. Hell-Modus bleibt.
+- 3D-Modell (`public/assets/ayvo3d.js`): Gehäuse wie eloxiertes Aluminium, polierte
+  Glaskante, schlanker Standfuß mit ovaler Platte. Cache-Version `ayvo3d-v7`.
+- Handy: Sprache, Hell/Dunkel und Klick-Töne stehen unter 480 px im Menü.
+
+**Ayvo-Dev-Richtlinie umgesetzt:**
+- Keine Emojis in der Oberfläche, nur Linien-SVG-Icons.
+- Kein Inline-CSS: frühere `style="…"` sind Klassen (`.u-…`) in `store.css`.
+  Werte, die erst beim Laufen feststehen, stehen in `data-style` und werden in
+  `theme.js` über das CSSOM gesetzt. Dadurch geht die CSP ohne `'unsafe-inline'`.
+- Kein Inline-Skript (auch nicht im Versandlabel, das nutzt jetzt `team/label.css`).
+- Tipp-Flächen mindestens 44 px, Eingabefelder 16 px, `prefers-reduced-motion` beachtet.
+- `node scripts/check.js` (oder `npm run check`) prüft Logik mit `assert` und die
+  Regeln (Emojis, Inline-CSS/-Skript, CSP, Geheimnisse, `.env.example`).
+- Update-Texte als Vorlage in `vorlagen/updates.json` (wird nirgends automatisch gepostet).
+- `ayvo-email.js` (eigene EmailJS-Werte) und die gebaute `ayvo-shop.html` sind in
+  `.gitignore`. Vorlage: `ayvo-email.example.js`.
+- Rechte entscheidet immer der Server (`src/extras.js` → `allowed`). Die Netlify- und
+  HTML-Version sind nur Vorschauen ohne echten Server.
+
+**Noch offen (ehrlich):** Die Richtlinie beschreibt ein Haupt-Repo mit Discord-Bot,
+`src/shop.js` und ES-Modulen. Dieser Shop ist ein eigenes Projekt (CommonJS, ohne
+Abhängigkeiten). Das Einbauen ins Haupt-Repo ist ein eigener Schritt.
+
+## 6.1 Neu in Version 6.1 (16.12. abends)
+
+- **Admin-Seitenleiste neu:** Gruppen (Verkauf, Marketing, Shop-Inhalte, Zahlen, Einstellungen) zum Auf-/Zuklappen, Suchfeld „Seite suchen …“ (Enter öffnet), scrollt, wenn sie lang ist. Am Handy: Menü schließt mit Tipp daneben oder Esc.
+- **Kasse:** Menge ändern und Artikel entfernen direkt in „Deine Auswahl“.
+- **Events** (Team-Panel → Marketing → Events): Black Week, Eröffnung, Sale, Verkaufsstart oder eigenes Event. Start/Ende, Text, Rabattcode, Link. Shop zeigt Leiste oben + Karte auf der Startseite mit Countdown. Nach dem Ende verschwindet es von selbst. Den Rabatt selbst unter „Rabattcodes“ anlegen.
+- **Daten & Sicherung** (Einstellungen): Sicherung als Datei herunterladen, wieder einspielen (nur Inhaber), Daten zurücksetzen (Bestellungen/Einnahmen, Nachrichten, Statistik …) mit Bestätigungswort LÖSCHEN – vorher automatisch eine Sicherung.
+- **Wartungsmodus** (Shop-Status): Besucher sehen „Gleich wieder da“, Bestellen ist gesperrt, Impressum/Datenschutz bleiben erreichbar. Du selbst: Shop mit `?vorschau=1` öffnen.
+- **Rechtliches** (Einstellungen): Firmendaten einmal eintragen → erscheinen in Impressum/Datenschutz/AGB. Zeigt pro Text, wie viele Platzhalter noch offen sind. Solange etwas offen ist, steht auf der Seite „Vorlage“. **Vorlagen, keine Rechtsberatung – bitte prüfen lassen.**
+- **Status-Link für Kunden** in jeder Bestellung (kopieren → per WhatsApp/Mail schicken).
+- **Farben Schwarz/Weiß** (Schwarz = wie das echte Gerät, Standard). **Sale:** „Alter Preis“ im Produkt → durchgestrichen + rotes „−X %“. Pflicht: alter Preis = niedrigster Preis der letzten 30 Tage.
+- **Teilen-Vorschau** (WhatsApp & Co.): Bild + Text mit voller Adresse.
+- **Bugfixes:** Seitenleiste wurde bei vielen Punkten abgeschnitten; „Abbrechen“ beim Verlassen einer ungespeicherten Seite ließ Menü und Adresse falsch stehen; Eingaben-Zähler liefen auf anderen Seiten weiter.
+
+### Eigene Domain (z. B. shop.ayvo-home.eu)
+1. Netlify → Domain management → Add a domain → Anweisungen folgen (Netlify zeigt genau, was beim Domain-Anbieter einzutragen ist).
+2. Team-Panel → Shop-Status → SEO → **Website-Adresse** = `https://deine-domain.de` → Speichern → Veröffentlichen.
+3. Neu bauen (`netlify-bauen.bat`), damit Teilen-Bild, Sitemap und Google-Feed die neue Adresse haben. Mollie findet die Domain von selbst (Netlify gibt sie der Funktion mit).
+Nichts im Shop ist fest auf „netlify.app“ eingestellt.
+
+## 6. Neu in Version 6 (16.12.)
+
+**Davids Wünsche**
+- **Mollie** (PayPal, Karte, Apple Pay, Klarna, SEPA …) – Team-Panel → Zahlung → Mollie. Zwei Arten:
+  - *Automatisch (empfohlen):* genauer Betrag, Status „bezahlt“ kommt von selbst. Braucht den **geheimen API-Key**.
+  - *Einfacher Zahlungslink:* ohne Key. Kunde tippt den Betrag auf der Mollie-Seite selbst ein, ihr prüft von Hand.
+- **Schneller:** Ladebildschirm kürzer (endet, sobald die Seite steht), 3D-Ansichten starten erst, wenn man hinscrollt, fertige 3D-Bilder werden im Browser gespeichert (2. Besuch fast sofort).
+- **Nur Versand** – Abholen gibt es nicht mehr (auch alte Daten werden umgestellt).
+- **Rabattcodes** – Team-Panel → Rabattcodes: Prozent oder Betrag, wie oft insgesamt, wie oft pro Kunde (E-Mail), Start/Ende, Mindestbestellwert, an/aus. Kunde löst an der Kasse ein, der Server rechnet nach.
+- **Passwort:** Netlify-Version und HTML-Datei: `ayvo-home-eu`. Server-Version: eigenes Passwort beim ersten Start.
+- **Hinweis „Alle Bilder sind Demo-Darstellungen“** oben, unter den Produktbildern und unten im Shop (Team-Panel → Shop-Status änderbar).
+- **Bestell-Schalter** – Team-Panel → Shop-Status. Steht am Anfang auf **AUS**: niemand kann bestellen, Kunden sehen „Bestellen ist noch nicht freigeschaltet“ + Warteliste.
+
+**Deine Ideen (Ja-Liste)**: Sets mit Rabatt, Warenkorb-Erinnerung, „Passt dazu“ im Warenkorb/an der Kasse, Gutscheinkarten (kaufen + einlösen), Vorbestell-Bonus für die ersten X, Gratis-Versand-Anzeige, Kundenkonto mit Bestellungen + Adressen, Bestellstatus-Seite mit Sendungsverfolgung, Bewertungen nur von Käufern (mit Freigabe), Retoure online anmelden, „Benachrichtige mich“, Umsatz-Seite, Lagerbestand-Warnung, Versandlabel drucken, Mitarbeiter-Rollen (Inhaber, Admin, Support, Redaktion), interne Notizen, Mail-Vorlagen, Aktionsleiste, Besucher-Statistik ohne Cookies, Deutsch/Englisch, Produktvideo (YouTube/Vimeo/MP4, lädt erst beim Klick), „Frag Ayvo“-Chat (feste Antworten, keine KI), Kompatibilitäts-Check, größere Schrift + mehr Kontrast, Rechtstext-Vorlagen, Cookie-Hinweis, Garantie registrieren, Datenschutz-FAQ, Teilen-Bild, Sitemap + Google-Shopping-Feed (`/feed.xml`).
+
+### Mollie auf Netlify (Schritt für Schritt)
+Der API-Key ist **geheim** und darf nie in den Website-Code. Darum läuft Mollie über eine kleine
+Netlify-Funktion (`netlify/functions/mollie`). Sie lädt `shop-daten.json`, **rechnet den Preis selbst nach**
+und legt erst dann die Zahlung an.
+1. mollie.com → Entwickler → API-Schlüssel → **Test-Key** (`test_…`) kopieren.
+2. Netlify → deine Seite → *Project configuration* → *Environment variables* → **MOLLIE_API_KEY** = Key.
+3. **Wichtig:** Funktionen baut Netlify nur, wenn die Seite **über GitHub** kommt (reines Drag & Drop baut sie nicht):
+   den entpackten Netlify-Ordner in ein GitHub-Repo hochladen → Netlify *Add new project → Import from GitHub* →
+   Repo wählen → Build command leer, Publish directory `.` → Deploy.
+4. Team-Panel → Zahlung → Mollie: „Verbindung testen“ → Mollie **an** → Speichern → **Veröffentlichen**.
+5. Mit Test-Key eine Bestellung testen. Danach in Netlify den **Live-Key** (`live_…`) eintragen.
+Ohne GitHub: Modus „Einfacher Zahlungslink“ (Mollie → Zahlungslinks → wiederverwendbarer Link, „Kunde legt Betrag fest“).
+
+### Netlify: „Veröffentlichen“ (wichtig!)
+Netlify hat keinen Server. Was du im Team-Panel änderst (Produkte, Rabattcodes, Bestell-Schalter, Mollie an …),
+gilt erst **nur in deinem Browser**. Für alle: Team-Panel → **Veröffentlichen** → `shop-daten.json` herunterladen →
+im Netlify-Ordner ersetzen → neu hochladen. Jeder Besucher bekommt die neuen Daten beim nächsten Besuch.
+
+### Ehrlich: was ohne Server nur pro Browser geht (Netlify + HTML-Datei)
+- **Bestellungen** liegen im Browser des Kunden. Du erfährst davon per **E-Mail** (EmailJS, Kopie an dich) und in **Mollie**.
+- Rabattcode-Limits („wie oft“) und der Vorbestell-Zähler zählen nur im jeweiligen Browser. Ablaufdatum, Mindestwert, an/aus gelten überall.
+- Gutscheinkarten brauchen einen Server (der Code muss überall gelten). Darum ist das Produkt „Gutscheinkarte“ in der Netlify-Version und der HTML-Datei **ausgeblendet**. Selbst angelegte Karten (Team-Panel → Gutscheinkarten) gehen nur mit Vorkasse, ihr prüft von Hand.
+- Kundenkonto, Bewertungen, Retouren, Garantie, Statistik: nur im jeweiligen Browser.
+- **Passwort-Sicherheit:** `ayvo-home-eu` steckt als Hash in `shop-daten.json`. Gegen normale Besucher reicht das, Profis können es knacken. Wer das Team-Panel „knackt“, ändert aber nur **seinen eigenen** Browser, nicht deinen Shop. Echte Sicherheit + gemeinsame Bestellungen: Node-Server (`start.bat`) auf einem kleinen Server.
+- In der **Server-Version** (`start.bat`) funktioniert alles davon wirklich für alle (inkl. Mollie mit Webhook, Limits, Gutscheinkarten). `MOLLIE_API_KEY` in `.env` oder im Team-Panel.
+
+---
+
+
+## 000. Neu (15.12. abends) – Bestellbestätigung + Lieferzeitraum
+
+**Lieferzeitraum mit echten Daten:** Im Team-Panel → Versand & Texte → „Lieferzeit & Bestellbestätigung“
+trägst du ein, nach wie vielen Werktagen frühestens/spätestens geliefert wird (z. B. 3 und 7).
+Der Kunde sieht dann z. B. „Lieferung ca. Fr, 18.12. – Do, 24.12.“ auf der Produktseite, im Warenkorb, an der Kasse,
+auf der Danke-Seite und in der E-Mail. Gezählt wird Mo–Fr (Feiertage nicht). Liegt der Verkaufsstart in der Zukunft,
+wird ab dem Starttermin gerechnet.
+
+**Danke-Seite = Bestätigung:** Nummer, Artikel, Summe, Lieferzeitraum. Ohne E-Mail steht dort
+„Diese Seite ist deine Bestätigung“ mit Knopf zum Drucken.
+
+### E-Mail mit EmailJS (Standard – direkt aus der Website, ohne Server, ohne Domain)
+
+So richtest du es ein (ca. 10 Minuten):
+1. Auf **emailjs.com** kostenlos registrieren.
+2. **Email Services → Add New Service → Gmail** (oder dein Anbieter) → mit deinem Konto verbinden → speichern.
+   Die **Service ID** (z. B. `service_ab12cd3`) notieren.
+3. **Email Templates → Create New Template**:
+   - **Subject:** `Bestellbestätigung {{order_number}} – Ayvo`
+   - **To Email:** `{{to_email}}`
+   - **From Name:** `Ayvo` · **Reply To:** deine E-Mail · **Bcc:** deine E-Mail (dann bekommst du jede Bestellung als Kopie!)
+   - **Content:** auf „Edit Content“ → Code-Ansicht → den Inhalt von **`emailjs-vorlage.html`** einfügen.
+   - Speichern und die **Template ID** (z. B. `template_xyz789`) notieren.
+4. **Account → General:** den **Public Key** kopieren.
+5. Im Team-Panel → Versand & Texte → die drei Werte eintragen → **„Test-Mail senden“** → Postfach prüfen → **Speichern**.
+6. Empfohlen: In EmailJS unter Account → Security die erlaubten Domains auf deine Website begrenzen (falls angeboten).
+
+**Wichtig bei der Netlify-Version:** Dort gibt es keinen Server, alles Gespeicherte bleibt nur in *deinem* Browser.
+Damit **jeder Kunde** die E-Mail bekommt: im Team-Panel auf **„ayvo-email.js herunterladen“** klicken
+(oder die Datei `ayvo-email.js` im Netlify-Ordner mit dem Editor öffnen und die drei Werte eintragen),
+die Datei im Ordner ersetzen und den Ordner neu auf Netlify hochladen.
+
+Die drei Werte sind laut EmailJS zum Veröffentlichen gedacht. Das Gmail-Passwort steht nirgends im Shop.
+Der kostenlose EmailJS-Plan hat ein Monatslimit an E-Mails, das reicht für den Start.
+Was in der E-Mail steht, siehst du in `emailjs-vorlage.html` – Platzhalter: `{{to_name}} {{order_number}} {{order_type}} {{intro}}
+{{{items_html}}} {{items}} {{shipping}} {{total}} {{delivery}} {{address}} {{gift}} {{bank_info}}`.
+
+### Profi-Option: E-Mail über Resend (Server bzw. Netlify-Funktion)
+Nur nötig, wenn du später eine eigene Domain hast. Server-Version: `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_BCC` in `.env`.
+Netlify: dieselben Werte unter Site configuration → Environment variables; die Funktion liegt in `netlify/functions/`
+und läuft nur, wenn die Seite über GitHub oder die Netlify-CLI veröffentlicht wird. Ohne Domain-Bestätigung bei Resend
+gehen E-Mails nur an deine eigene Resend-Adresse.
+
+### Netlify: hochladen (Drag & Drop)
+1. ZIP `ayvo-shop-v5-netlify.zip` entpacken (Rechtsklick → Alle extrahieren).
+2. Optional: `ayvo-email.js` mit deinen EmailJS-Werten füllen (siehe oben).
+3. **app.netlify.com/drop** öffnen und den **entpackten Ordner** ins Fenster ziehen. Fertig, Netlify zeigt dir den Link.
+4. Für ein Update: in Netlify deine Seite → **Deploys** → den Ordner wieder ins Feld ziehen.
+Team-Panel: `/team`, Passwort `ayvo-home-eu`.
+
+---
+
+## 00. Neu (15.12. spät) – 20 Erlebnis-Ideen, Admin in der HTML-Datei, neues Logo
+
+**Neues Logo überall:** das Zwei-Striche-Zeichen + „Ayvo“ wie auf dem Gerät (Kopf, Fuß, Tab-Symbol, Team-Panel).
+Die SVG-Dateien liegen in `public/assets/` (logo.svg für hell, logo-hell.svg für dunkel, favicon.svg).
+
+**Startseite – was neu ist (alles mit echten Shop-Daten, nichts erfunden):**
+1. **Live-3D oben** zum Drehen, mit Schaltern **Tisch/Wand**, **Lichtfarbe** (Blau, Warm, RGB) und **Morgen–Nacht-Regler**.
+2. Der blaue Schein **folgt der Maus**. Tipp auf den Bildschirm im 3D-Modell schaltet Licht, Musik oder Temperatur.
+3. **Live-Uhr**: Das Gerät zeigt die echte Uhrzeit.
+4. **„Einmal rundherum“**: Beim Scrollen dreht sich das Gerät, am Ende als **Explosionsansicht** (Glas, Platine, Lautsprecher).
+5. **„Hey Ayvo“-Sprach-Demo**: per Mikro (Chrome) oder getippt, z. B. „Licht an“, „Kino“. Steuert nur die Vorschau.
+6. **„So könnte dein Tag aussehen“** – deutlich als **Beispielwerte** markiert.
+7. **Groß oder Mini?** – Vergleich. Mini steht als „geplant“, Preis „folgt“, bis du im Team-Panel ein Mini-Produkt anlegst.
+8. **Raum-Planer**: Räume antippen → Vorschlag, wie viele Displays, mit Knopf „in den Warenkorb“.
+9. **Countdown zum Verkaufsstart** + **Warteliste** (landet im Team-Panel unter Nachrichten).
+10. **Community**: Kundenstimmen und Discord-Knopf kommen nur aus dem Team-Panel. Leer = „Noch keine Stimmen“.
+11. **FAQ als Chat** (antwortet aus deinen FAQ-Texten).
+12. **Geschenk-Modus** an der Kasse (Geschenkverpackung + Grußkarte, sieht man in der Bestellung).
+13. **Klick-Töne** (Lautsprecher-Knopf oben, abschaltbar) und eine kurze **Start-Animation** beim ersten Besuch.
+14. **„Ins Zimmer stellen“**: Kamera an, Gerät per Finger verschieben und Größe ändern. Das ist eine Kamera-Vorschau, **kein echtes AR-Tracking**.
+Wer „Bewegung reduzieren“ eingestellt hat, bekommt alles ohne Animation.
+
+**Team-Panel neu:** Einstellungen → „Verkaufsstart“ (Datum + Text für den Countdown) und „Community“ (Discord-Link, Kundenstimmen).
+
+**Admin auch in der HTML-Datei:** `ayvo-shop.html?team` öffnen (oder unten im Shop auf „Team-Zugang“).
+Test-Passwort **ayvo-home-eu**. Alles, was du dort änderst, sieht man sofort im Shop – aber nur in diesem Browser.
+
+---
+
+## 0. Neu (15.12. abends) – echtes Gerät in 3D, Ayvo-Blau, eine HTML-Datei
+
+**3D-Bilder nach deinem Produktfoto** (alles weiter live in 3D gerechnet, keine Fotos kopiert):
+- Dickes, weich gerundetes Gehäuse mit schwarzer Glasfront und breitem Rand.
+- **Blaue Lichtleiste** unten und an der rechten Seite.
+- Bildschirm wie auf dem Foto: Uhr 21:37 + Datum, WLAN/Haus oben rechts, leuchtendes Ayvo-Zeichen (zwei Striche + „Ayvo“),
+  Karte „Alle Geräte sind verbunden“, unten Smart Home · Musik · 22 °C.
+- **Tischständer**: flacher, ausgestellter Fuß mit schrägem Hals. **Wandhalterung**: kompakter Block mit Rastpunkt.
+- Szenen bei Nacht mit kühlem Licht und blauem Schein hinter dem Gerät (Bühne, Wand, Wohnzimmer-Sideboard).
+- Die Startseite zeigt die dunkelste Ausführung (wie auf dem Foto). Im Konfigurator sieht man weiter die gewählte Farbe.
+
+**Shop-Akzent jetzt Ayvo-Blau** statt Amber (Kontraste hell + dunkel geprüft). Die Farbe für „Vorbestellbar“ bleibt als Status-Farbe.
+
+**Shop als EINE HTML-Datei:** `ayvo-shop.html` – Doppelklick, läuft ohne Server und ohne Internet.
+Alles ist drin (Design, Schrift, Logo, 3D, Produkte). Warenkorb und Testbestellungen bleiben nur in diesem Browser.
+Unterseiten laufen über `#`, z. B. `ayvo-shop.html#/store`. Team-Panel: `ayvo-shop.html?team` (Passwort ayvo-home-eu).
+Neu bauen (nach Änderungen): Doppelklick auf `html-bauen.bat` (Windows) bzw. `html-bauen.command` (Mac) oder `npm run html`.
+
+---
+
+## 0a. Neu in Version 5 (15.12.) – Look „AYVO Graphit“
+
+Stil-Vorlage war **novaireai.de** (moderne App-Landingpage). Übernommen wurde nur der **Aufbau und die Stimmung**,
+nichts kopiert: Alle Daten, Texte, Preise, das Logo und die 3D-Bilder sind weiter **AYVO**.
+
+**Look**
+- Graphit statt Schwarz (#111214), kein Raster mehr, nur ein weiches Abendlicht oben. Ruhige, deckende Karten statt Glas.
+- Haupt-Knopf jetzt **weiß auf dunkel** (im hellen Modus dunkel auf hell). Amber nur noch für kleine Akzente.
+- Hell/Dunkel bleibt (Sonne/Mond-Knopf). Kontraste in beiden Modi geprüft (WCAG AA).
+
+**Startseite – neu aufgebaut wie eine App-Seite**
+1. **Zentrierte Bühne:** großer Titel, zwei Knöpfe, darunter das Display schwebend im warmen Licht.
+   (Lädt das Team im Panel ein eigenes Titelbild hoch, wird das stattdessen gezeigt.)
+2. **Zahlenleiste:** Preis ab, Anzahl Szenen, Montage-Optionen, versandkostenfrei ab – alles aus den echten Shop-Daten.
+3. **„Aus einem Tipp wird Stimmung.“** Nummerierte Schritte 01–04 links, Live-Vorschau rechts. Klick auf einen Schritt
+   schaltet die Szene in der Vorschau – und umgekehrt. Mit Tastatur bedienbar.
+4. **Bento-Karten** fürs AYVO System: Wand/Standfuß-Bild groß, dazu Licht, Raumklima, Beschattung, Sicherheit, Szenen mit kleinen Grafiken.
+5. Schnell-Konfigurator, **„Wähle dein Setup.“** (Zubehör), Ablauf als **Zeitleiste**, Lifestyle-Bild, FAQ, Schluss-Karte „Dein Zuhause wartet.“
+
+**Behoben:** Lifestyle-Bild konnte durch die Bewegung beim Scrollen verrutschen (jetzt begrenzt, am Handy ganz aus).
+
+**Geprüft:** 13/13 Server-Tests, 52 Klick-Fälle am PC (1440 px) und Handy (390 px) + 320 px und „weniger Bewegung“,
+kein seitliches Verrutschen auf 8 Seiten, keine Konsolen-Fehler. Netlify-Test-Version neu gebaut.
+Screenshots: Ordner `vorschau/` (00 = vorher).
+
+---
+
+## 0b. Neu in Version 4 (15.12.) – was besser wurde
+
+Basis ist **dein** Shop aus Version 3: dein Code, dein Logo, deine Texte, deine 3D-Bilder.
+Als Messlatte diente shop.ayvo-home.eu – von dort wurde **nichts kopiert** (kein Code, kein Text, kein Bild),
+nur Ideen übernommen und in deinem Stil neu gebaut.
+
+**Look „AYVO Nacht“ (wie deine Website)**
+- Startet im tiefen Schwarz mit feinem Raster im Hintergrund, Headlines fett in Weiß mit Grau-Verlauf,
+  Glas-Karten mit dünnen Rahmen, alles als Pill-Buttons. Hell gibt es weiter über den Sonne/Mond-Knopf (wird gemerkt).
+- Akzent: Ayvo-Blau (seit 15.12. abends). Kontraste geprüft (WCAG AA).
+
+**Startseite – neu aufgebaut**
+- **Faktenleiste** unter dem Titelbild: Vorbestellen, versandkostenfrei ab …, Anfrage/Vorkasse, Wand oder Standfuß.
+  Alles kommt aus den Shop-Einstellungen (ändert sich automatisch, wenn du im Team-Panel Versand/Zahlung änderst).
+- **Live-Vorschau der AYVO-Oberfläche** („Probier es aus“): echte Uhr, Begrüßung je nach Tageszeit,
+  Szenen-Pills (Morgen, Abend, Kino, Alles aus) und 6 Raum-Kacheln mit Glühbirne, Temperatur und Licht-Prozent.
+  Antippen schaltet Licht an/aus, mit Tastatur bedienbar. (Nur Beispielwerte, es wird nichts gesteuert.)
+- **Schnell-Konfigurator** („Mach es zu deinem“): Farbe + Montage wählen, das 3D-Display ändert sich sofort,
+  Preis rechnet live mit, direkt in den Warenkorb. Gleiche Preislogik wie die Produktseite.
+- **Ablauf in 3 Schritten** (Zusammenstellen → Anfragen/Bestellen → Wir melden uns).
+- FAQ: neue Fragen „Wie bezahle ich?“ und „Was kostet der Versand?“ – Antworten aus den Einstellungen.
+
+**Produktseite**
+- Fehler behoben: Die Linie lief bei „Ausführung“ durch die Überschrift.
+- Unter dem Kaufen-Knopf: Versand, Lieferung, Zahlung kurz und ehrlich erklärt.
+- 3D-Ansicht gibt beim Seitenwechsel den Grafikspeicher frei (vorher sammelten sich WebGL-Kontexte an).
+
+**Store, Warenkorb, Navigation**
+- Store: **Sortieren** (Preis auf-/absteigend, Name) und „Filter zurücksetzen“.
+- Warenkorb: **Balken bis zum kostenlosen Versand** („Noch 12,00 € bis …“), Anzahl Artikel im Titel.
+- Leerer Warenkorb: klare Wege zurück + 3 Produkte als Vorschlag.
+- Handy-Menü: ganze Fläche, weich eingeblendet, Esc/Antippen außerhalb schließt, Symbol wird zum X.
+- Warenkorb-Zähler hüpft kurz beim Hinzufügen und wird vorgelesen („Warenkorb, 2 Artikel“).
+- Aktiver Menüpunkt wird jetzt wirklich markiert (vorher falsches aria-current).
+- Scroll-Animationen mit Sicherheitsnetz: Inhalte bleiben nicht mehr unsichtbar, wenn man schnell springt oder druckt.
+- Anker-Sprünge landen nicht mehr unter der Navigation.
+- Kontakt-Seite: Platzhalter-Kästen lagen übereinander – jetzt sauber untereinander.
+
+**Geprüft:** 13/13 Server-Tests, Klick-Test am PC (1440 px) und Handy (390 px) für Startseite, Live-Vorschau,
+Schnell-Konfigurator, Store, Produkt, Warenkorb, Kasse bis zur Bestätigung, Suche, Hell/Dunkel, Menü,
+kein seitliches Verrutschen am Handy, keine Fehler in der Konsole. Netlify-Test-Version inkl. Team-Login gebaut und geprüft.
+Screenshots: Ordner `vorschau/`.
 
 ---
 
@@ -39,7 +308,7 @@ Er braucht **keine Zusatzpakete** (kein `npm install`).
   „Kabelabdeckung nur mit Wandmontage“), Preis aktualisiert sich live
 - Warenkorb (bleibt gespeichert, Konfigurationen als eigene Positionen, Menge ändern, entfernen)
 - Kasse in 5 Schritten → **unverbindliche Anfrage** oder **Vorkasse (Überweisung)**, Bestellnummer + Bestätigungsseite (bei Vorkasse mit Bankdaten und Verwendungszweck zum Kopieren)
-- **Dunkelmodus:** Mond-Knopf oben rechts. Merkt sich die Wahl, startet sonst wie dein Gerät (hell/dunkel)
+- **Hell/Dunkel:** Sonne/Mond-Knopf oben rechts. Startet im AYVO-Nachtlook, merkt sich die Wahl
 - Über AYVO, Hilfe/FAQ, Kontaktformular, Rechtsseiten (Platzhalter)
 - Handy-tauglich, Tastatur-bedienbar, SEO-Titel/Beschreibungen pro Seite
 
@@ -130,21 +399,27 @@ Nur eigene Fotos oder Bilder mit Nutzungsrecht verwenden – keine Bilder von an
 - **E-Mail** (Bestellbestätigung): noch nicht verbunden – z. B. SMTP-Anbieter.
 - **Hosting:** jeder Server mit Node.js 20+ (z. B. Render, Railway, eigener VPS) + HTTPS.
 
-## 7c. Test-Version auf Netlify
+## 7c. Test-Version auf Netlify (mit Team-Panel)
 
-Netlify (per Drag & Drop) zeigt nur fertige Dateien an, es läuft dort **kein Server**. Darum gibt es eine extra Test-Version:
+Netlify (per Drag & Drop) zeigt nur fertige Dateien an, es läuft dort **kein Server**. Darum läuft in der
+Test-Version der echte Server-Code aus `src/` direkt im Browser (`assets/demo-server.js`). Gleiche Prüfungen, gleiche Preise.
 
 1. Doppelklick auf `netlify-bauen.bat` (Windows) bzw. `netlify-bauen.command` (Mac).
-   Das nimmt **deine** Produkte, Texte und Bilder aus dem Team-Panel und baut den Ordner `netlify-demo/`.
+   Das nimmt **deine** Produkte, Texte und Bilder und baut den Ordner `netlify-demo/`.
 2. https://app.netlify.com/drop öffnen (kostenloses Konto) und den Ordner `netlify-demo` ins Fenster ziehen.
 3. Fertig – du bekommst einen Link wie `https://irgendwas.netlify.app`.
 
-Was dort geht: Startseite, Store, Suche, Produktseiten mit 3D + Konfigurator, Warenkorb, Kasse, Hell/Dunkel.
-Was dort **nicht** geht: Team-Panel, echte Bestellungen, Nachrichten, Zahlung. Bestellungen landen nur im Browser
-des Besuchers und sind klar als „Test-Version“ markiert. Bankdaten, Passwörter, Kundendaten und Schlüssel kommen
-**nicht** mit in die Test-Version. Für den echten Shop braucht es einen Node-Server (siehe 7b).
-- **E-Mail** (Bestellbestätigung): noch nicht verbunden – z. B. SMTP-Anbieter.
-- **Hosting:** jeder Server mit Node.js 20+ (z. B. Render, Railway, eigener VPS) + HTTPS.
+**Team-Zugang:** Link „Team-Zugang“ unten im Shop (oder `/team`), Passwort **ayvo-home-eu**.
+Im Panel geht alles wie im echten Shop: Produkte, Bilder, Startseite, Zahlung, Bestellungen.
+„Test-Daten zurücksetzen“ (unten links) holt den Original-Stand zurück.
+
+Wichtig, ehrlich:
+- Alles, was du dort änderst, bleibt **nur in deinem Browser** (localStorage/IndexedDB). Andere Besucher sehen den Original-Stand.
+  Dauerhaft ändern: im echten Shop (start.bat) ändern und die Test-Version neu bauen.
+- Das Passwort ayvo-home-eu ist fest und steht (als Hash) in der Test-Version – also **nur zum Testen**, nicht für echte Daten.
+- Bestellungen und Nachrichten werden nicht verschickt, es wird nichts bezahlt.
+- Nicht mit in die Test-Version kommen: echte Passwörter, Kundendaten, Bestellungen, Bankdaten, Zahlungs-Schlüssel.
+- Für den echten Shop braucht es einen Node-Server (siehe 7b).
 
 ## 8. Vor dem echten Verkaufsstart (Pflicht!)
 
@@ -167,11 +442,12 @@ Zahlung (IBAN-Prüfung, Secrets bleiben geheim, Vorkasse-Bestellung).
 
 ## 10. Design
 
-- Designsystem (Farben, Schrift, Abstände, Radien, Bewegung) als CSS-Variablen in `public/assets/store.css` unter „Designsystem v4“.
+- Designsystem (Farben, Schrift, Abstände, Radien, Bewegung) als CSS-Variablen in `public/assets/store.css`. Neueste Schicht: „Designsystem v5 – AYVO Nacht“ ganz unten (neue Regeln nur dort).
 - Schrift: **Manrope** (SIL Open Font License), lokal in `public/assets/fonts/` – kein Google-Server nötig.
 - Logo: `public/assets/logo.svg` (hell) und `logo-hell.svg` (für dunklen Grund).
 - Animationen respektieren die Einstellung „Bewegung reduzieren“.
-- Dunkelmodus: eigene Farb-Tokens unter „Dunkelmodus“ in `store.css`, Umschalten in `public/assets/theme.js`.
+- Hell/Dunkel: startet dunkel (AYVO Nacht), Umschalten in `public/assets/theme.js`. Wer Hell wählt, behält Hell.
+- Icons: eigene Linien-Icons im Stil der Navigation (1,7 px Strich), keine fremden Icon-Pakete.
 
 ## 11. Ordner
 
@@ -180,9 +456,7 @@ server.js            Start
 src/                 Server: app.js (API), auth.js, db.js, pricing.js, validate.js, payments.js, seed.js
 public/              Shop (index.html, assets/), Team-Panel (team/), 3D-Bibliothek (vendor/)
 test/api.test.js     Tests
-scripts/             build-netlify.js (Test-Version bauen), netlify/demo-api.js
+scripts/             build-netlify.js (Test-Version bauen), netlify/demo-runtime.js
 start.bat / .command Start per Doppelklick
 netlify-bauen.*      Test-Version für Netlify per Doppelklick
 ```
-"# ayvo-shop" 
-"# ayvo-shop" 
