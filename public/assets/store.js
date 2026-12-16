@@ -300,7 +300,7 @@
       <div class="a7">
       <section class="a7-hero" aria-labelledby="a7h">
         <div class="a7-wrap a7-hero-copy">
-          <p class="a7-kicker">${esc(name)}${main ? `<span class="a7-dot" aria-hidden="true"></span>${esc(AVAIL[main.availability][0])}` : ''}</p>
+          <p class="a7-kicker">${esc(name)}${main ? `<span class="a7-stat"><span class="a7-dot" aria-hidden="true"></span>${esc(AVAIL[main.availability][0])}</span>` : ''}</p>
           <h1 class="a7-h1" id="a7h">${esc(t1)}${t2 ? ` <span>${esc(t2)}</span>` : ''}</h1>
           ${hx('hero').text ? `<p class="a7-lead">${esc(hx('hero').text)}</p>` : ''}
           <div class="a7-cta">

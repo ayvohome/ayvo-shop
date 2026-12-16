@@ -1882,3 +1882,31 @@ a:hover{color:var(--accent-h)}
   .cookie-box p{flex:1 1 320px;margin:0}
   .cookie-box .row{margin:0}
 }
+
+/* ===== Schicht v7.1 – Vibe-UI-Feinschliff (16.12.) =====
+   1 Warteliste am Handy: Eingabefeld wuchs in der Spalten-Ansicht auf ~220 px (alte Regel #waitForm .in{flex:1 1 220px}) -> feste Höhe
+   2 Kasse: Schritt-Überschrift (1 Kontakt …) lag auf der Kartenlinie -> sitzt jetzt innen
+   3 "Frag Ayvo" verdeckte am Handy Formularfelder -> auf Kasse/Kontakt nur runder Knopf, beim Tippen ausgeblendet
+   4 Fußzeilen-Knöpfe (Größere Schrift …) auf mind. 24 px Klickhöhe
+   5 Startseite: "• Vorbestellbar" bricht nicht mehr allein um
+   6 Fehlerseite (falscher Link) dunkel im AYVO-Look statt weiß */
+@media (max-width:640px){
+  .a7-form .in,#waitForm.a7-form .in{flex:none;height:50px}
+}
+.co legend{float:left;width:100%;padding:0;margin:0 0 18px;display:flex;align-items:center}
+.co legend+*{clear:both}
+.co .step{flex:none}
+.a7-stat{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+.a11y-row .link-btn{min-height:24px;display:inline-flex;align-items:center}
+@media (max-width:640px){
+  body:has(main .co) .ask-fab,body:has(main #contact) .ask-fab{width:44px;padding:0;justify-content:center}
+  body:has(main .co) .ask-fab>span:not(.ask-bars),body:has(main #contact) .ask-fab>span:not(.ask-bars){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  body:has(main :is(input,textarea,select):focus) .ask-fab{opacity:0;pointer-events:none;transform:translateY(8px)}
+  .ask-fab{transition:opacity .18s cubic-bezier(.2,0,0,1),transform .18s cubic-bezier(.2,0,0,1)}
+}
+@media (prefers-reduced-motion:reduce){.ask-fab{transition:none}}
+.page-404{margin:0;min-height:100vh;display:grid;place-content:center;gap:14px;background:#000;color:#f5f5f7;font:400 17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+.page-404 h1{margin:0;font-size:clamp(32px,6vw,56px);font-weight:700;letter-spacing:-.035em}
+.page-404 a{display:inline-flex;align-items:center;min-height:44px;padding:0 22px;border-radius:980px;background:#2f6fe4;color:#fff;text-decoration:none;font-weight:600}
+.page-404 a:hover{background:#2560cc}
+.page-404 a:focus-visible{outline:2px solid #5b9bff;outline-offset:3px}

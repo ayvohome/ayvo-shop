@@ -1,4 +1,4 @@
-# AYVO Shop (Version 7.1)
+# AYVO Shop (Version 7.2)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -10,7 +10,12 @@ geschütztes **Team-Panel unter `/team`**.
 
 ---
 
-## 7.1 Qualitäts-Runde (Website Development Master Framework)
+## 7.2 = beide 7.1-Runden zusammengeführt
+
+Zwei Durchgänge liefen parallel und sind hier vereint: die Qualitäts-Runde nach dem
+Master-Framework und der Vibe-UI-Feinschliff (Handy, Kasse, Fehlerseite).
+
+### 7.1a Qualitäts-Runde (Website Development Master Framework)
 
 Geprüft wurde, nicht nur angeschaut:
 - **Interaktionen:** alle sichtbaren Links und Knöpfe auf 15 Seiten (keine toten Links),
@@ -24,6 +29,19 @@ Behoben: fehlende Hauptüberschrift in leeren Zuständen, Store-Überschriften-S
 gleiche Beschreibung auf allen Seiten, Tab-Fokus in der Suche, Cookie-Hinweis bei Zoom.
 
 Nicht geprüft (ehrlich): echter Screenreader, echte iPhones/Safari, Lighthouse-Messung.
+
+### 7.1b Vibe-UI-Feinschliff (16.12.)
+
+Nur Fehlerbehebungen, Design und Farben bleiben wie in v7. Geändert: `public/assets/store.css` (Block "Schicht v7.1" ganz unten) und eine Stelle in `public/assets/store.js`.
+
+1. **Warteliste am Handy:** Das E-Mail-Feld war ein riesiges Oval (220 px hoch). Ursache: eine alte Regel `#waitForm .in{flex:1 1 220px}`. Jetzt 50 px.
+2. **Kasse:** Die Schritt-Überschriften (1 Kontakt, 2 Rechnungsadresse …) lagen auf der Kartenlinie. Jetzt sitzen sie sauber in der Karte.
+3. **"Frag Ayvo" am Handy:** Der Knopf hat in Kasse und Kontakt Eingabefelder verdeckt. Dort ist er jetzt ein kleiner runder Knopf und verschwindet, solange man tippt.
+4. **Fußzeile:** "Größere Schrift", "Mehr Kontrast" und "Cookie-Hinweis" haben mind. 24 px Klickhöhe.
+5. **Startseite:** "• Vorbestellbar" bricht am Handy nicht mehr allein in die nächste Zeile.
+6. **Fehlerseite** (falscher Link, nur beim eigenen Server): dunkel im AYVO-Look statt weiß.
+
+Bild: `vorschau/v7-1-vorher-nachher.jpg`
 
 ## 7. Neu in Version 7 – neuer Look + Ayvo-Richtlinie
 
