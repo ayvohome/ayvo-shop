@@ -1,4 +1,4 @@
-# AYVO Shop (Version 7.2)
+# AYVO Shop (Version 7.3)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -9,6 +9,31 @@ geschütztes **Team-Panel unter `/team`**.
 > eigene Daten eintragen und rechtlich prüfen lassen.
 
 ---
+
+## 7.3 = Davids eigene 3D-Modelle (16.12.)
+
+Alle 3D-Ansichten (Startseite, Produktseite, Store-Karten, Räume) nutzen jetzt die
+Blender-Modelle aus `02_3D_Web_Models.zip` statt der selbst gerechneten Formen:
+
+- `public/assets/models/ayvo-standard.glb` (Klappfuß + Kabel, Montage „ohne“),
+  `ayvo-tischstaender.glb` (Montage „Standfuß“), `ayvo-wandhalterung.glb` (Montage „Wand“)
+  und `ayvo-grain-normal.webp` (feine Oberflächen-Struktur).
+- **Aufbereitet fürs Web:** Draco entpackt (sonst bräuchte der Browser einen Decoder von
+  einem fremden Server – das verbietet unsere strenge CSP), Punkte quantisiert
+  (`KHR_mesh_quantization`, kann three.js direkt), Texturen ausgelagert. Zusammen ca. 1,2 MB
+  (gzip ca. 530 KB) statt 2,7 MB.
+- Es wird nur die Graphit-Variante geladen. Die **Farbe kommt aus dem Shop** (Ausführung im
+  Team-Panel), mit Davids Materialwerten: dunkel = leicht metallisch mit Klarlack, hell = matt.
+- Bildschirm zeigt weiter die **live** gezeichnete Ayvo-Oberfläche (Uhr läuft, Antippen geht),
+  Lichtleisten folgen der LED-Farbe, Explosionsansicht funktioniert auch mit den neuen Modellen.
+- Falls die Modelle nicht laden (alter Browser, Datei fehlt), zeigt der Shop automatisch die
+  alten gerechneten Modelle. Gemerkte 3D-Bilder im Browser: neue Version `ayvo3d-v8`.
+- HTML-Einzeldatei: die Modelle sind dort eingebettet (Datei ca. 3,4 MB).
+- `public/vendor/three-kit.js` enthält jetzt zusätzlich den `GLTFLoader` (three.js r187).
+
+Neue Modelle austauschen: GLB (am besten ohne Draco) unter gleichem Namen nach
+`public/assets/models/` legen. Wichtig sind die Namen `Ayvo_Device`, `M_Gehaeuse_*`,
+`M_Display` und `M_LED` – daran erkennt der Shop Gehäuse, Bildschirm und Lichtleisten.
 
 ## 7.2 = beide 7.1-Runden zusammengeführt
 

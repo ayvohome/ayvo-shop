@@ -18,7 +18,7 @@ const Legal = require('./legal');
 const { createMollie } = require('./mollie');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary' };
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const SITE_PAGES = /^\/($|store(\/[\w-]+)?$|produkt\/[\w-]+$|warenkorb$|kasse$|bestellung\/[\w-]+$|ueber-ayvo$|hilfe$|kontakt$|suche$|rechtliches\/[\w-]+$|konto$|bestellstatus$|garantie$|kompatibel$|datenschutz-faq$|en(\/.*)?$)/;

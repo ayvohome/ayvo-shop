@@ -1,14 +1,15 @@
 /* =====================================================================
    AYVO 3D – Konzept-Visualisierungen
-   Das AYVO Smart-Home-Display, Halterung, Standfuß und Wohnräume werden
-   live im Browser gerechnet (three.js). Es sind KONZEPTBILDER, keine
+   Seit v8 kommen Gerät, Standfuß und Wandhalterung aus Davids Blender-Modellen
+   (public/assets/models/*.glb). Wohnräume und Licht werden live im Browser
+   gerechnet (three.js). Es sind KONZEPTBILDER, keine
    Produktfotos. Echte Fotos lädt das Team im Team-Panel hoch, sie
    ersetzen diese Ansichten automatisch.
    ===================================================================== */
 window.AyvoVisual = (() => {
   'use strict';
   if (!window.KIT) return { supported: () => false };
-  const { THREE, RoomEnvironment, RoundedBoxGeometry, OrbitControls } = window.KIT;
+  const { THREE, RoomEnvironment, RoundedBoxGeometry, OrbitControls, GLTFLoader } = window.KIT;
   const col = c => new THREE.Color(c);
   const isLight = hex => { const c = col(hex); return (c.r * .3 + c.g * .59 + c.b * .11) > .5; };
 
@@ -89,11 +90,17 @@ window.AyvoVisual = (() => {
   }
   let SCREEN = null;
   const screenTex = () => (SCREEN ||= screenTexture());
+  // Gleiche Zeichenfläche für Davids GLB-Modelle (glTF zählt die Bildzeilen von oben, daher flipY aus)
+  let SCREEN_G = null;
+  const screenTexG = () => {
+    if (!SCREEN_G) { SCREEN_G = new THREE.CanvasTexture(screenTex().image); SCREEN_G.flipY = false; SCREEN_G.colorSpace = THREE.SRGBColorSpace; SCREEN_G.anisotropy = 8; }
+    return SCREEN_G;
+  };
   function setScreen(patch) {
     Object.assign(SCR, patch);
     if (!SCREEN) return;
     const c = SCREEN.image, g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'left'; g.shadowBlur = 0; g.clearRect(0, 0, c.width, c.height);
-    drawScreen(g, c.width, c.height); SCREEN.needsUpdate = true;
+    drawScreen(g, c.width, c.height); SCREEN.needsUpdate = true; if (SCREEN_G) SCREEN_G.needsUpdate = true;
   }
   // Wo auf dem Bildschirm wurde getippt? (Kachel-Bereiche der Oberfläche)
   function screenHit(uv) {
@@ -227,6 +234,12 @@ window.AyvoVisual = (() => {
     return g;
   }
   function standModel(o, withDisplay) {
+    const real = glbModel('tischstaender', o, { device: withDisplay });
+    if (real) {
+      const g = new THREE.Group(); g.add(real);
+      if (withDisplay) { const pool = glow(3.2, 1.6, .35); pool.rotation.x = -Math.PI / 2; pool.position.set(0, .012, .6); g.add(pool); }
+      g.add(blob(withDisplay ? 4 : 3, 2.1, .7)); return g;
+    }
     const g = new THREE.Group(); g.add(standBase(o));
     if (withDisplay) { const d = displayModel(o).group; d.position.set(0, 1.5, .08); d.rotation.x = -.12; g.add(d); const pool = glow(3.2, 1.6, .35); pool.rotation.x = -Math.PI / 2; pool.position.set(0, .012, .5); g.add(pool); }
     g.add(blob(withDisplay ? 4 : 3, 2.1, .7));
@@ -242,8 +255,88 @@ window.AyvoVisual = (() => {
     return g;
   }
   function wallmountModel(o) {
+    const real = glbModel('wandhalterung', o, { device: false });
+    if (real) { const out = new THREE.Group(); real.rotation.y = -.55; real.position.y = 1.05; out.add(real); out.add(blob(2.2, 1.4, .5)); return out; }
     const out = new THREE.Group(); const g = wallBracket(o); g.rotation.y = -.55; g.position.y = 1.05; out.add(g); out.add(blob(2.2, 1.4, .5));
     return out;
+  }
+
+
+  /* ---------- v8: Davids echte 3D-Modelle (aus Blender, GLB) ----------
+     Drei Varianten: standard (Klappfuß + Kabel), tischstaender und wandhalterung.
+     Sie werden einmal geladen und für jede Ansicht geklont. Bis sie da sind (oder
+     falls sie fehlen), zeigen wir die gerechneten Modelle von oben.
+     Aufbereitung: Draco entpackt, Punkte quantisiert, Texturen ausgelagert –
+     so braucht es keinen Draco-Decoder von fremden Servern (CSP bleibt streng). */
+  const GLB = {}; const GLB_S = 3.2 / .212; // 21,2 cm Gerätebreite = 3,2 Einheiten der Szene
+  let GRAIN = null, glbOk = false;
+  const b64buf = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0)).buffer;
+  const glbReady = (() => {
+    if (!GLTFLoader) return Promise.resolve(false);
+    const data = window.AYVO_GLB_DATA; // nur in der Einzel-HTML-Datei eingebettet
+    const loader = new GLTFLoader();
+    const one = v => data?.[v]
+      ? new Promise((res, rej) => loader.parse(b64buf(data[v]), '', res, rej))
+      : loader.loadAsync('/assets/models/ayvo-' + v + '.glb');
+    const grain = new Promise(res => new THREE.TextureLoader().load(data?.grain || '/assets/models/ayvo-grain-normal.webp',
+      t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.anisotropy = 4; GRAIN = t; res(); }, undefined, () => res()));
+    return Promise.all(['standard', 'tischstaender', 'wandhalterung'].map(v => one(v).then(g => {
+      g.scene.traverse(n => { if (n.isMesh) [].concat(n.material).forEach(m => { m.userData.shared = true; }); });
+      GLB[v] = g.scene;
+    }))).then(() => grain).then(() => (glbOk = true), () => false);
+  })();
+  // Ein Modell klonen und an Farbe/LED/Bildschirm des Shops anpassen.
+  // device: Gerät zeigen, holder: Fuß/Halterung zeigen
+  function glbModel(v, o, { device = true, holder = true } = {}) {
+    const src = GLB[v]; if (!src) return null;
+    const root = src.clone(true); const model = root.children[0];
+    model.children.slice().forEach(n => {
+      const isDev = n.name === 'Ayvo_Device', isCable = /^Ayvo_(Cable|Plug|Port)/.test(n.name);
+      if ((!device && (isDev || isCable)) || (!holder && !isDev)) model.remove(n);
+    });
+    const light = isLight(o.body), S = 1 / GLB_S;
+    root.traverse(n => {
+      if (!n.isMesh) return;
+      n.userData.glb = true;
+      if (/^Ayvo_(Cable|Plug)/.test(n.name)) n.userData.skipFit = true; // Kabel liegt weit hinten: nicht für den Bildausschnitt zählen
+      const name = n.material.name || '';
+      if (name.startsWith('M_Gehaeuse')) {
+        const m = n.material.clone(); m.userData = {};
+        m.color = col(o.body);
+        // Davids Werte: dunkel = leicht metallisch mit Klarlack, hell = matte Keramik
+        if (light) Object.assign(m, { metalness: 0, roughness: .5, clearcoat: .15, clearcoatRoughness: .3 });
+        else Object.assign(m, { metalness: .35, roughness: .4, clearcoat: .1, envMapIntensity: 1.2 });
+        if (GRAIN) { m.normalMap = GRAIN; m.normalScale = new THREE.Vector2(.22, -.22); }
+        n.material = m;
+      } else if (name === 'M_Display') {
+        n.material = new THREE.MeshBasicMaterial({ map: screenTexG(), toneMapped: false });
+        n.userData.screen = true; n.userData.flipUV = true;
+      } else if (name === 'M_LED') n.material = LEDMAT();
+      // Explosionsansicht (Werte wie beim gerechneten Modell, in Metern)
+      const ex = { Ayvo_Body: -1.1, Ayvo_Glass: .35, Ayvo_Display: .5, Ayvo_LED_Front: .35, Ayvo_LED_Side: -1.1, Ayvo_Dock: -1.1, Ayvo_Dock_Pins: -1.1 }[n.name];
+      if (ex != null) n.userData.ex = ex * S;
+    });
+    const dev = model.children.find(n => n.name === 'Ayvo_Device');
+    if (dev) {
+      // Leuchten an den Lichtleisten + leichter Schein (wie beim echten Gerät)
+      const add = (m, x, y, z, ex, ry = 0) => { m.scale.setScalar(S); m.position.set(x, y, z); m.rotation.y = ry; m.userData.ex = ex * S; dev.add(m); };
+      add(glow(1.4, .34, .85), 0, -.066, .003, .35);
+      add(glow(.5, 1.5, .7), .108, 0, -.013, -1.1, Math.PI / 2);
+      add(glow(3.2 * 1.25, 2.05 * 1.15, .16), 0, 0, -.03, -1.1);
+      // Innenleben (schematisch, nur in der Explosionsansicht zu sehen)
+      const inner = new THREE.Group(); inner.scale.setScalar(S); inner.position.z = -.013; dev.add(inner);
+      const pcb = new THREE.Mesh(new RoundedBoxGeometry(2.3, 1.25, .04, 2, .01), new THREE.MeshStandardMaterial({ color: col('#1d5c3a'), roughness: .5, metalness: .2 })); pcb.userData.ex = -.35; pcb.userData.inner = true; inner.add(pcb);
+      for (let i = 0; i < 6; i++) { const chip = new THREE.Mesh(new RoundedBoxGeometry(.28, .2, .04, 2, .01), matte('#0c0d10', .4)); chip.position.set(-.9 + (i % 3) * .55, -.25 + Math.floor(i / 3) * .45, .04); chip.userData.ex = -.35; chip.userData.inner = true; inner.add(chip); }
+      [-1, 1].forEach(s => { const sp = new THREE.Mesh(new THREE.CylinderGeometry(.26, .26, .1, 40), metal('#3a3f4a', .5)); sp.rotation.x = Math.PI / 2; sp.position.set(s * 1.05, -.35, -.08); sp.userData.ex = -.7; sp.userData.inner = true; inner.add(sp); });
+    }
+    root.scale.setScalar(GLB_S);
+    const out = new THREE.Group(); out.add(root); return out;
+  }
+  // Gerät an der Wand (Wandhalterung), Wand liegt bei z = 0 des Ergebnisses
+  function wallDevice(o) {
+    const g = glbModel('wandhalterung', o); if (g) return g;
+    const d = displayModel(o).group; const out = new THREE.Group(); d.position.z = .75; out.add(d);
+    const wm = wallBracket(o); wm.scale.setScalar(.9); wm.position.z = .02; out.add(wm); return out;
   }
 
   /* Produktansichten */
@@ -251,6 +344,11 @@ window.AyvoVisual = (() => {
     display(o) {
       if (o.mount === 'stand') return standModel(o, true);
       const out = new THREE.Group();
+      const real = o.mount === 'wall' ? glbModel('wandhalterung', o) : glbModel('standard', o);
+      if (real) {
+        if (o.mount === 'wall') real.position.y = 1.25;
+        real.rotation.y = -.18; out.add(real); out.add(blob(3.8, 1.4, .5)); return out;
+      }
       const d = displayModel(o).group;
       if (o.mount === 'wall') { const b = wallBracket(o); b.position.z = -.75; b.scale.setScalar(.9); d.add(b); }
       d.position.y = 1.25; d.rotation.y = -.18; out.add(d); out.add(blob(3.8, 1.4, .5));
@@ -307,7 +405,7 @@ window.AyvoVisual = (() => {
     const books = new THREE.Group(); ['#d9d2c5', '#8b7d6b', '#efe9df'].forEach((c, i) => { const b = new THREE.Mesh(new RoundedBoxGeometry(1.0, .14, .7, 2, .02), matte(c, .9)); b.position.set(-2.2, 2.07 + i * .14, -.45); b.rotation.y = i * .12; books.add(b); }); g.add(books);
     const p = plant(); p.position.set(-4.4, 0, .3); p.scale.setScalar(1.6); g.add(p);
     // Display an der Wand
-    const d = displayModel(o).group; d.position.set(0, 4.15, -1.1); g.add(d);
+    const d = wallDevice(o); d.position.set(0, 4.15, -1.2); g.add(d);
     return { group: g, cam: { pos: [2.2, 3.5, 8.6], target: [0, 3.1, -1] }, sun: [-7, 9, 6] };
   }
   /* Studio: nahtloser Hintergrund + Fensterlicht (wie ein Fotostudio) */
@@ -357,8 +455,7 @@ window.AyvoVisual = (() => {
   function studioWall(o) {
     const g = new THREE.Group();
     const wall = cyclorama('#1c2332'); g.add(wall);
-    const d = displayModel(o).group; d.position.set(.4, 3.9, -2.75); g.add(d);
-    const wm = wallBracket(o); wm.position.set(.4, 3.9, -3.5); wm.scale.setScalar(.9); g.add(wm);
+    const d = wallDevice(o); d.position.set(.4, 3.9, -3); g.add(d);
     const shelf = new THREE.Mesh(new RoundedBoxGeometry(5.6, .16, 1.0, 4, .04), new THREE.MeshStandardMaterial({ map: woodTex('#5a4434'), roughness: .5 })); shelf.position.set(-.2, 1.7, -2.45); g.add(shelf);
     const vase = new THREE.Mesh(new THREE.LatheGeometry([[.001, 0], [.22, 0], [.28, .26], [.2, .66], [.1, .84], [.12, .92], [.001, .92]].map(p => new THREE.Vector2(p[0], p[1])), 48), new THREE.MeshPhysicalMaterial({ color: col('#11141a'), roughness: .3, clearcoat: .6 }));
     vase.position.set(-2.1, 1.78, -2.45); g.add(vase);
@@ -417,12 +514,12 @@ window.AyvoVisual = (() => {
     return scene;
   }
   const shadowsOn = g => g.traverse(o => { if (o.isMesh && o.userData.backdrop) o.receiveShadow = true; else if (o.isMesh && !o.userData.noFit && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
-  function dispose(g) { g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); [].concat(o.material).forEach(m => { if (m.map && ![SCREEN, BLOB, GOBO, GLOW, SHEEN].includes(m.map)) m.map.dispose(); m.dispose(); }); } }); }
+  function dispose(g) { g.traverse(o => { if (o.isMesh) { if (!o.userData.glb) o.geometry.dispose(); [].concat(o.material).forEach(m => { if (m.userData.shared) return; if (m.map && ![SCREEN, SCREEN_G, BLOB, GOBO, GLOW, SHEEN].includes(m.map)) m.map.dispose(); m.dispose(); }); } }); }
 
   const DIRS = [[.55, .3, .85], [-.85, .25, .5], [.05, .12, 1], [.9, .2, -.2]];
   function fit(cam, group, dirIdx = 0, fill = .8) {
     const box = new THREE.Box3(); group.updateMatrixWorld(true);
-    group.traverse(o => { if (o.isMesh && !o.userData.noFit) box.expandByObject(o); });
+    group.traverse(o => { if (o.isMesh && !o.userData.noFit && !o.userData.skipFit) box.expandByObject(o); });
     const sph = box.getBoundingSphere(new THREE.Sphere());
     const dir = new THREE.Vector3(...DIRS[dirIdx % DIRS.length]).normalize();
     const fov = THREE.MathUtils.degToRad(cam.fov);
@@ -451,14 +548,14 @@ window.AyvoVisual = (() => {
     shot.r.render(scene, cam);
     const url = isRoom ? shot.c.toDataURL('image/jpeg', .9) : shot.c.toDataURL('image/png');
     scene.remove(group); dispose(group);
-    cache.set(key, url); keep(key, url);
+    cache.set(key, url); if (glbOk) keep(key, url); // Ersatz-Bilder (ohne Davids Modelle) nicht dauerhaft merken
     return url;
   }
   const cached = (kind, look, w = 1200, h = 900, view = 0) => cache.get(JSON.stringify([kind, look, w, h, view]));
 
   /* v6.3: Fertige Bilder im Browser merken (IndexedDB). Beim nächsten Besuch sind sie sofort da,
      statt neu gerechnet zu werden. Ändert sich das 3D-Modell, VERSION erhöhen. */
-  const VERSION = 'ayvo3d-v7';
+  const VERSION = 'ayvo3d-v8';
   let idbP = null;
   function idb() {
     if (!idbP) idbP = new Promise(res => {
@@ -471,7 +568,7 @@ window.AyvoVisual = (() => {
     idb().then(d => { if (!d) return; try { d.transaction('img', 'readwrite').objectStore('img').put(url, VERSION + key); } catch { } });
   }
   // Alle gemerkten Bilder einmal laden (höchstens ~1 s warten, sonst ohne weitermachen)
-  const warm = new Promise(done => {
+  const warmIdb = new Promise(done => {
     setTimeout(done, 1000);
     idb().then(d => {
       if (!d) return done();
@@ -483,6 +580,8 @@ window.AyvoVisual = (() => {
       } catch { done(); }
     });
   });
+  // Erst rechnen, wenn Davids Modelle da sind (höchstens 8 s warten, dann Ersatz-Modelle)
+  const warm = Promise.all([warmIdb, Promise.race([glbReady, new Promise(r => setTimeout(r, 8000))])]);
 
   /* ---------- Live-Ansicht (drehbar) ---------- */
   function viewer(container, { interactive = true, autoSpin = true } = {}) {
@@ -507,7 +606,7 @@ window.AyvoVisual = (() => {
       if (!down || !tapCb || !current) return; const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]); down = null; if (moved > 6) return;
       const rc = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - rc.left) / rc.width * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1), cam);
       const hit = ray.intersectObject(current, true).find(h => h.object.userData.screen);
-      if (hit && hit.uv) tapCb(screenHit(hit.uv), hit.uv);
+      if (hit && hit.uv) { const uv = hit.object.userData.flipUV ? new THREE.Vector2(hit.uv.x, 1 - hit.uv.y) : hit.uv; tapCb(screenHit(uv), uv); }
     });
     // Zustände, die nach einem Modellwechsel erhalten bleiben
     let exT = 0, ledNow = '#4d8dff', moodT = null, orbitGoal = null, rgb = false, moodLights = null;
@@ -528,7 +627,9 @@ window.AyvoVisual = (() => {
       const day = 1 - moodT; moodLights.key.intensity = day * 2.4; moodLights.hemi.intensity = day * 1.1;
       r.toneMappingExposure = .95 + day * .25;
     }
+    let lastSet = null;
     function set(kind, look) {
+      lastSet = { kind, look, real: glbOk };
       const isRoom = kind.startsWith('room:');
       if (!scene || (isRoom !== !!room) || (isRoom && kind !== kindNow)) { const rr0 = isRoom ? ROOMS[kind.slice(5)](look) : null; scene = makeScene(r, rr0?.sun, isRoom, rr0?.studio); }
       if (current) { scene.remove(current); dispose(current); }
@@ -561,6 +662,8 @@ window.AyvoVisual = (() => {
       if (controls) controls.update();
       if (scene) r.render(scene, cam);
     }
+    // Sobald Davids Modelle geladen sind, die Ansicht einmal neu aufbauen
+    glbReady.then(ok => { if (ok && lastSet && !lastSet.real && scene) set(lastSet.kind, lastSet.look); });
     return { set, view,
       onTap(cb) { tapCb = cb; },
       explode(v) { exT = v; applyExplode(); },
@@ -575,5 +678,5 @@ window.AyvoVisual = (() => {
   }
 
   function supported() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
-  return { render, cached, viewer, supported, setScreen, warm, screenState: () => ({ ...SCR }) };
+  return { render, cached, viewer, supported, setScreen, warm, ready: glbReady, screenState: () => ({ ...SCR }) };
 })();

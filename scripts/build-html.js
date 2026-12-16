@@ -98,6 +98,12 @@ const BOOT = `<script>
 })();
 </script>
 `;
+// Davids 3D-Modelle direkt einbetten (eine Datei kann nichts nachladen)
+const raw = p => fs.readFileSync(path.join(tmp, p)).toString('base64');
+const GLB_DATA = 'window.AYVO_GLB_DATA = ' + JSON.stringify({
+  standard: raw('assets/models/ayvo-standard.glb'), tischstaender: raw('assets/models/ayvo-tischstaender.glb'),
+  wandhalterung: raw('assets/models/ayvo-wandhalterung.glb'), grain: b64('assets/models/ayvo-grain-normal.webp', 'image/webp'),
+}) + ';\n';
 let html = head.replace('<script src="/assets/theme.js"></script>', () => MODE + `<style>\n${css}\n</style>\n<script>\n${esc(theme)}\n</script>`)
   .replace('<link rel="stylesheet" href="/assets/store.css">\n', '') +
   '<body>\n' +
@@ -106,7 +112,7 @@ let html = head.replace('<script src="/assets/theme.js"></script>', () => MODE +
   block('cssTeam', rd('team/team.css')) +
   block('jsServer', `window.__AYVO_DB__ = ${rd('shop-daten.json')};\n${rd('ayvo-email.js')}\n${server}`) +
   block('jsThree', rd('vendor/three-kit.js')) +
-  block('js3d', rd('assets/ayvo3d.js')) +
+  block('js3d', GLB_DATA + rd('assets/ayvo3d.js')) +
   block('jsPricing', rd('shared/pricing.js')) +
   block('jsStore', store) +
   block('jsI18n', rd('assets/i18n-en.js')) +
