@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 
+const { RECHTSTEXTE, KONTAKT } = require('./rechtstexte');
 const PLACEHOLDER = '[Platzhalter – vor dem Verkaufsstart ergänzen und rechtlich prüfen lassen]';
 
 function seedData() {
@@ -110,10 +111,10 @@ function seedData() {
         { id: 'standard', label: 'Standardversand', price: 4.9, freeFrom: 99 },
       ],
       paymentProvider: 'none',
-      contact: { email: PLACEHOLDER, phone: PLACEHOLDER, address: PLACEHOLDER },
+      contact: { email: KONTAKT.email, phone: '', address: KONTAKT.address },
       legal: {
-        impressum: PLACEHOLDER, datenschutz: PLACEHOLDER, widerruf: PLACEHOLDER,
-        versand: PLACEHOLDER, zahlung: 'Aktuell ist keine Online-Zahlung eingerichtet. Bestellungen werden als unverbindliche Anfrage übermittelt.', agb: PLACEHOLDER,
+        impressum: RECHTSTEXTE.impressum, datenschutz: RECHTSTEXTE.datenschutz, widerruf: PLACEHOLDER,
+        versand: PLACEHOLDER, zahlung: 'Aktuell ist keine Online-Zahlung eingerichtet. Bestellungen werden als unverbindliche Anfrage übermittelt.', agb: RECHTSTEXTE.agb,
       },
     },
   };
