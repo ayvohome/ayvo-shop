@@ -27,7 +27,10 @@ const DATA_DIR = path.resolve(__dirname, process.env.DATA_DIR || './data');
 
 const db = createDb(DATA_DIR);
 if (db.fresh) console.log('  ✓ Neue Datenbank angelegt mit Beispieldaten:', db.file);
-const setup = ensureInitialUser(db, process.env.INITIAL_TEAM_PASSWORD);
+// v8.1: Start-Passwort verschlüsselt (nur scrypt-Hash) aus team-start.json – darf ins Repo
+let startHash = '';
+try { startHash = JSON.parse(fs.readFileSync(path.join(__dirname, 'team-start.json'), 'utf8')).passwordHash || ''; } catch { }
+const setup = ensureInitialUser(db, process.env.INITIAL_TEAM_PASSWORD, console.log, startHash);
 // Sicherheit: Das Start-Passwort wird nach dem Anlegen sofort aus .env entfernt,
 // damit es nirgends im Klartext liegen bleibt (gespeichert ist nur der Hash).
 if (setup.created && fs.existsSync(envFile)) {
