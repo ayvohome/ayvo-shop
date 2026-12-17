@@ -19,7 +19,7 @@ Auf einem echten Server (z. B. shop.ayvo-home.eu) gibt es kein festes Passwort w
 - Beim **allerersten** Start (noch kein Team-Konto in `data/`) legt der Server damit den Inhaber-Zugang an.
 - Anmelden auf `/team`: Benutzername **leer** lassen, Start-Passwort eingeben (hat David). Danach verlangt das Panel sofort ein eigenes neues Passwort.
 - Neues Start-Passwort erzeugen: `node scripts/start-passwort.js "Neues-Start-Passwort-42"` und `team-start.json` neu hochladen.
-- Gibt es schon ein Team-Konto (Ordner `data/` existiert), wird die Datei ignoriert. Damit Konten und Bestellungen bleiben, braucht der Server einen festen Speicher für `DATA_DIR`.
+- Gibt es schon ein Team-Konto, setzt ein **neuer** Hash in `team-start.json` beim nächsten Server-Start das Inhaber-Passwort **einmal** zurück (Notfall, wenn niemand mehr reinkommt). Gleicher Hash = nichts passiert. Damit Konten und Bestellungen bleiben, braucht der Server einen festen Speicher für `DATA_DIR`.
 
 ## 8.0 = Neuer Look im verspielten Stil + Geist-Logo + Discord live (17.12.)
 
