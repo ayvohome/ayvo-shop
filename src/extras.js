@@ -76,6 +76,15 @@ function migrate(d) {
     }
     d.migrations.sand = true;
   }
+  // Version 8.3: echte Rechtstexte + Kontakt statt Platzhalter/Vorlagen (nur wo noch nichts Eigenes steht)
+  const { RECHTSTEXTE, KONTAKT } = require('./rechtstexte');
+  const leer = v => !v || /^\[Platzhalter|\[Bitte eintragen|\{\{/.test(String(v));
+  d.settings.legal = d.settings.legal || {};
+  for (const k of Object.keys(RECHTSTEXTE)) if (leer(d.settings.legal[k])) d.settings.legal[k] = RECHTSTEXTE[k];
+  d.settings.contact = d.settings.contact || {};
+  if (leer(d.settings.contact.email)) d.settings.contact.email = KONTAKT.email;
+  if (leer(d.settings.contact.address)) d.settings.contact.address = KONTAKT.address;
+  if (/^\[Platzhalter/.test(d.settings.contact.phone || '')) d.settings.contact.phone = '';
 }
 
 /* ---------------- Rollen ---------------- */
