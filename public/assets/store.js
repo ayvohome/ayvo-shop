@@ -1,4 +1,284 @@
 /* =====================================================================
+   AYVO v8 – Discord-Live-Block (Mitglieder, gerade online, Avatare)
+
+   Nutzung:  window.AyvoDiscord.mount(el, { discordUrl, discordServerId })
+
+   Ablauf:
+   1. Server-ID da?  GET https://discord.com/api/guilds/{id}/widget.json
+      -> Servername, presence_count (online), members (max. 99), instant_invite
+   2. Einladungscode aus discordUrl oder instant_invite?
+      GET https://discord.com/api/v10/invites/{code}?with_counts=true
+      -> approximate_member_count (Gesamtzahl Mitglieder)
+   Beides ist öffentlich und braucht keinen Token. Ergebnis 5 Minuten in
+   sessionStorage, Zeitlimit 6 Sekunden, Fehler werden leise abgefangen.
+   Ehrlich: Es werden nur echte Zahlen von Discord gezeigt, sonst keine.
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  var API = 'https://discord.com/api';
+  var TTL = 5 * 60 * 1000;
+  var TIMEOUT = 6000;
+  var MAX_AVATARS = 12;
+  var KEY = 'ayvo.dc8.';
+  var fmt = function (n) { try { return new Intl.NumberFormat('de-DE').format(n); } catch (e) { return String(n); } };
+
+  // Zustand des letzten mount-Aufrufs (für Aufräumen bei Seitenwechsel)
+  var run = { id: 0, rafs: [], ctrls: [] };
+  function cleanup() {
+    run.rafs.forEach(function (r) { cancelAnimationFrame(r); });
+    run.ctrls.forEach(function (c) { try { c.abort(); } catch (e) { } });
+    run.rafs = []; run.ctrls = [];
+  }
+
+  /* ---------- kleine Helfer ---------- */
+  function h(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+  // Nur feste, eigene SVG-Zeichenketten – keine Daten von außen
+  var ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M8.5 5.5c-1.6.3-3 .8-4.2 1.5C2.5 10 2 13 2.2 16.3c1.4 1.1 3 1.8 4.6 2.2l1.1-1.9"/>' +
+    '<path d="M15.5 5.5c1.6.3 3 .8 4.2 1.5 1.8 3 2.3 6 2.1 9.3-1.4 1.1-3 1.8-4.6 2.2l-1.1-1.9"/>' +
+    '<path d="M7.5 7c2.9-1 6.1-1 9 0"/><path d="M7.5 16.2c2.9 1.1 6.1 1.1 9 0"/>' +
+    '<circle cx="9" cy="12.3" r="1.2"/><circle cx="15" cy="12.3" r="1.2"/></svg>';
+  var ARROW = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>';
+  function icon(markup, cls) { var s = h('span', cls); s.innerHTML = markup; return s; }
+
+  // Nur echte Discord-Links zulassen
+  function safeUrl(u) {
+    try {
+      var x = new URL(String(u || ''));
+      if (x.protocol !== 'https:') return '';
+      return /^(www\.)?(discord\.gg|discord\.com|discordapp\.com)$/i.test(x.hostname) ? x.href : '';
+    } catch (e) { return ''; }
+  }
+  function inviteCode(u) {
+    var m = String(u || '').match(/(?:discord\.gg|discord(?:app)?\.com\/invite)\/([A-Za-z0-9-]{2,64})/i);
+    return m ? m[1] : '';
+  }
+  function avatarUrl(u) {
+    try { var x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; }
+  }
+  var reduced = function () { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); };
+
+  /* ---------- Abfragen ---------- */
+  function getJSON(url) {
+    var ctrl = new AbortController();
+    run.ctrls.push(ctrl);
+    var t = setTimeout(function () { ctrl.abort(); }, TIMEOUT);
+    return fetch(url, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) return { ok: false, status: r.status };
+        return r.json().then(function (d) { return { ok: true, status: r.status, data: d }; });
+      })
+      .catch(function () { return { ok: false, status: 0 }; })
+      .then(function (res) { clearTimeout(t); return res; });
+  }
+
+  function readCache(k) {
+    try {
+      var c = JSON.parse(sessionStorage.getItem(k) || 'null');
+      return c && Date.now() - c.t < TTL ? c.v : null;
+    } catch (e) { return null; }
+  }
+  function writeCache(k, v) { try { sessionStorage.setItem(k, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { } }
+
+  // Liefert { state: 'ok'|'off', name, online, total, members, invite }
+  function load(id, url) {
+    var k = KEY + id + '|' + inviteCode(url);
+    var hit = readCache(k);
+    if (hit) return Promise.resolve(hit);
+    return getJSON(API + '/guilds/' + id + '/widget.json').then(function (w) {
+      if (!w.ok || !w.data) return { state: 'off', status: w.status }; // Widget aus, falsche ID oder kein Netz
+      var d = w.data;
+      var res = {
+        state: 'ok',
+        name: typeof d.name === 'string' ? d.name.slice(0, 100) : '',
+        online: Number.isFinite(d.presence_count) ? d.presence_count : null,
+        total: null,
+        invite: safeUrl(d.instant_invite),
+        members: (Array.isArray(d.members) ? d.members : []).slice(0, 99).map(function (m) {
+          return { n: String((m && m.username) || '').slice(0, 40), a: avatarUrl(m && m.avatar_url) };
+        })
+      };
+      var code = inviteCode(url) || inviteCode(res.invite);
+      if (!code) return res;
+      return getJSON(API + '/v10/invites/' + encodeURIComponent(code) + '?with_counts=true').then(function (iv) {
+        var x = iv.ok && iv.data;
+        // Nur übernehmen, wenn die Einladung wirklich zu diesem Server gehört
+        if (x && (!x.guild || !x.guild.id || String(x.guild.id) === id)) {
+          if (Number.isFinite(x.approximate_member_count)) res.total = x.approximate_member_count;
+          if (res.online == null && Number.isFinite(x.approximate_presence_count)) res.online = x.approximate_presence_count;
+        }
+        return res;
+      });
+    }).then(function (res) {
+      if (res.state === 'ok') writeCache(k, res);
+      return res;
+    });
+  }
+
+  /* ---------- Anzeige ---------- */
+  function joinBtn(href) {
+    var a = h('a', 'dc8-btn');
+    a.href = href; a.target = '_blank'; a.rel = 'noopener';
+    a.appendChild(icon(ICON, 'dc8-btn-ico'));
+    a.appendChild(h('span', '', 'Discord beitreten'));
+    a.appendChild(icon(ARROW, 'dc8-btn-arr'));
+    return a;
+  }
+  function head(name) {
+    var d = h('div', 'dc8-head');
+    d.appendChild(icon(ICON, 'dc8-ico'));
+    d.appendChild(h('span', 'dc8-name', name || 'Discord'));
+    return d;
+  }
+
+  function renderSkeleton(el) {
+    el.textContent = '';
+    el.setAttribute('aria-busy', 'true');
+    el.className = 'dc8 dc8--load';
+    var row = h('div', 'dc8-stats');
+    for (var i = 0; i < 2; i++) {
+      var s = h('div', 'dc8-stat');
+      s.appendChild(h('span', 'dc8-sk dc8-sk-num'));
+      s.appendChild(h('span', 'dc8-sk dc8-sk-lbl'));
+      row.appendChild(s);
+    }
+    var av = h('div', 'dc8-avs');
+    for (var j = 0; j < 7; j++) av.appendChild(h('span', 'dc8-sk dc8-sk-av'));
+    var sr = h('span', 'dc8-sr', 'Discord-Zahlen werden geladen …');
+    el.appendChild(row); el.appendChild(av); el.appendChild(sr);
+  }
+
+  // Ersatz ohne Zahlen (keine ID, Widget aus, Fehler)
+  function renderPlain(el, href) {
+    el.textContent = '';
+    el.removeAttribute('aria-busy');
+    el.className = 'dc8 dc8--plain';
+    var box = h('div', 'dc8-plain');
+    box.appendChild(icon(ICON, 'dc8-ico dc8-ico-lg'));
+    var txt = h('div', 'dc8-plain-txt');
+    if (href) {
+      txt.appendChild(h('p', 'dc8-plain-t', 'Komm in unsere Discord-Community'));
+      txt.appendChild(h('p', 'dc8-plain-s', 'Stell Fragen, teile Ideen und bleib auf dem Laufenden.'));
+    } else {
+      txt.appendChild(h('p', 'dc8-plain-t', 'Der Community-Link folgt.'));
+    }
+    box.appendChild(txt);
+    if (href) box.appendChild(joinBtn(href));
+    el.appendChild(box);
+  }
+
+  function countUp(node, to) {
+    if (reduced() || to < 10) { node.textContent = fmt(to); return; }
+    var start = performance.now(), dur = 1100;
+    var step = function (now) {
+      var p = Math.min(1, (now - start) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      node.textContent = fmt(Math.round(to * e));
+      if (p < 1) run.rafs.push(requestAnimationFrame(step));
+    };
+    node.textContent = fmt(0);
+    run.rafs.push(requestAnimationFrame(step));
+  }
+
+  function stat(value, label, live) {
+    var s = h('div', 'dc8-stat' + (live ? ' dc8-stat--live' : ''));
+    var num = h('span', 'dc8-num');
+    num.setAttribute('aria-hidden', 'true');
+    if (live) s.appendChild(h('span', 'dc8-dot'));
+    s.appendChild(num);
+    // Für Screenreader sofort der Endwert, nicht das Hochzählen
+    s.appendChild(h('span', 'dc8-sr', fmt(value) + ' ' + label));
+    var l = h('span', 'dc8-lbl', label);
+    l.setAttribute('aria-hidden', 'true');
+    s.appendChild(l);
+    countUp(num, value);
+    return s;
+  }
+
+  function avatar(m, i) {
+    var li = h('li', 'dc8-av');
+    li.style.setProperty('--i', String(i));
+    var letter = (m.n.trim().charAt(0) || '?').toUpperCase();
+    var fb = h('span', 'dc8-av-fb', letter);
+    fb.setAttribute('aria-hidden', 'true');
+    li.appendChild(fb);
+    if (m.a) {
+      var img = new Image();
+      img.alt = m.n; img.loading = 'lazy'; img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer'; img.setAttribute('referrerpolicy', 'no-referrer');
+      img.width = 44; img.height = 44; img.className = 'dc8-av-img';
+      img.addEventListener('error', function () { img.remove(); li.title = m.n; });
+      img.src = m.a;
+      li.appendChild(img);
+    } else {
+      li.title = m.n;
+      li.appendChild(h('span', 'dc8-sr', m.n));
+    }
+    return li;
+  }
+
+  function renderOk(el, r, href) {
+    el.textContent = '';
+    el.removeAttribute('aria-busy');
+    el.className = 'dc8 dc8--ok';
+    el.appendChild(head(r.name));
+
+    var row = h('div', 'dc8-stats');
+    row.setAttribute('aria-live', 'polite');
+    if (r.total != null) row.appendChild(stat(r.total, 'Mitglieder auf Discord', false));
+    if (r.online != null) row.appendChild(stat(r.online, 'gerade online', true));
+    if (row.childNodes.length) el.appendChild(row);
+
+    var list = r.members.filter(function (m) { return m.n; });
+    if (list.length) {
+      var ul = h('ul', 'dc8-avs');
+      ul.setAttribute('aria-label', 'Gerade online auf Discord');
+      var shown = list.slice(0, MAX_AVATARS);
+      shown.forEach(function (m, i) { ul.appendChild(avatar(m, i)); });
+      var rest = Math.max(r.online || 0, list.length) - shown.length;
+      if (rest > 0) {
+        var more = h('li', 'dc8-av dc8-av-more');
+        more.appendChild(h('span', '', '+' + fmt(rest)));
+        more.appendChild(h('span', 'dc8-sr', ' weitere online'));
+        ul.appendChild(more);
+      }
+      el.appendChild(ul);
+    }
+
+    var link = href || r.invite;
+    if (link) el.appendChild(joinBtn(link));
+    if (!row.childNodes.length && !list.length) renderPlain(el, link);
+  }
+
+  /* ---------- öffentlich ---------- */
+  function mount(el, community) {
+    if (!el) return;
+    cleanup();
+    var my = ++run.id;
+    var c = community || {};
+    var id = String(c.discordServerId || '').replace(/\D/g, '');
+    var href = safeUrl(c.discordUrl);
+    if (!/^\d{17,20}$/.test(id)) { renderPlain(el, href); return; }
+    renderSkeleton(el);
+    load(id, href).then(function (r) {
+      if (my !== run.id || !el.isConnected) return; // inzwischen neue Seite
+      if (r.state === 'ok') renderOk(el, r, href);
+      else renderPlain(el, href);
+    }).catch(function () {
+      if (my === run.id && el.isConnected) renderPlain(el, href);
+    });
+  }
+
+  window.AyvoDiscord = { mount: mount };
+})();
+
+/* =====================================================================
    AYVO Store – Browser-Logik
    Seiten: Start, Store, Produkt + Konfigurator, Warenkorb, Kasse,
    Bestätigung, Über AYVO, Hilfe, Kontakt, Rechtliches
@@ -71,7 +351,7 @@
   function productImg(p, { sel, w = 900, h = 680, index = 0 } = {}) {
     if (p.images && p.images[index]) return { html: `<img src="${esc(p.images[index].url)}" alt="${esc(p.images[index].alt)}" loading="lazy">`, concept: false };
     // Ohne Foto und ohne 3D-Modell (z. B. Gutscheinkarte): ruhige Fläche mit dem Ayvo-Zeichen statt leerem Bild
-    if (p.visual === 'none' || !p.visual) return { html: `<span class="img-ph" role="img" aria-label="${esc(p.name)}"><img src="/assets/logo.svg" alt="" width="86" height="32"></span>`, concept: false };
+    if (p.visual === 'none' || !p.visual) return { html: `<span class="img-ph" role="img" aria-label="${esc(p.name)}"><img src="/assets/logo-hell.svg" alt="" width="86" height="32"></span>`, concept: false };
     return { html: visualImg(p.visual, lookFor(p, sel), w, h, `${p.name} – Konzept-Visualisierung`), concept: true };
   }
   const CONCEPT = '<span class="concept">Konzept-Visualisierung</span>';
@@ -252,6 +532,82 @@
   const ico = k => `<svg class="a7-ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>`;
   const chev = '<svg class="a7-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
+  /* =====================================================================
+     STARTSEITE v8 – Knowunity-Stil (nur Inspiration), AYVO-Farben.
+     1 Blaues Hero-Panel mit 3D-Bühne und Geist  2 Laufband „Steuert:“
+     3 Alles an einem Ort (aufgefächerte Karten)  4 Probier es aus (Demo)
+     5 Wand oder Tisch  6 Schnell-Konfigurator  7 Community + echte Shop-Zahlen
+     8 Zubehör und Sets  9 Ablauf  10 Warteliste  11 Fragen  12 Schluss.
+     Ehrlich: keine erfundenen Zahlen, Bewertungen oder Technikdaten.
+     ===================================================================== */
+  // Zusätzliche Linien-Icons nur für die Startseite (gleicher Strich wie ICO)
+  const K8I = {
+    grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
+    home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
+    people: '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><circle cx="16.5" cy="8" r="2.6"/><path d="M16 13.2c2.4 0 4 1.4 4.5 3.8"/>',
+    box: '<path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
+    steps: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3"/><circle cx="4.5" cy="12" r="1.3"/><circle cx="4.5" cy="18" r="1.3"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>',
+    ask: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.5M12 17h.01"/>',
+    sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+    film: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
+    power: '<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>',
+    cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+  };
+  const k8ico = (k, cls = 'k8-ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICO[k] || K8I[k] || ''}</svg>`;
+  // „Sticker“: leicht gedrehtes, farbiges rundes Quadrat mit Linien-Icon
+  const k8sticker = (k, tone = '') => `<span class="k8-sticker ${tone}" aria-hidden="true">${k8ico(k)}</span>`;
+  // Abschnitts-Kopf: Sticker, fette H2, graue Unterzeile (zentriert)
+  const k8head = (k, id, h2, sub, tone) => `<div class="k8-head a7-rv">${k8sticker(k, tone)}<h2 class="k8-h2" id="${id}">${h2}</h2>${sub ? `<p class="k8-sub">${sub}</p>` : ''}</div>`;
+  // Der Ayvo-Geist als Inline-SVG (Augen in eigener Gruppe, damit sie der Maus folgen können)
+  const k8ghost = cls => `<svg class="k8-ghost ${cls}" viewBox="40 90 930 830" aria-hidden="true" focusable="false"><path class="k8-ghost-body" d="M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z"/><g class="k8-eyes"><rect x="348" y="350" width="91" height="224" rx="45.5"/><rect x="530" y="350" width="91" height="224" rx="45.5"/></g></svg>`;
+  // Augen folgen der Maus – nur mit echter Maus und ohne „weniger Bewegung“
+  function k8eyes() {
+    const ghosts = $$('.k8-ghost.k8-follow', app);
+    if (!ghosts.length || reduceMotion || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+    let raf = 0, last = null;
+    const move = () => {
+      raf = 0; if (!last) return;
+      ghosts.forEach(g => {
+        const r = g.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+        const cx = r.left + r.width / 2, cy = r.top + r.height * .45;
+        const dx = Math.max(-1, Math.min(1, (last.x - cx) / 420)), dy = Math.max(-1, Math.min(1, (last.y - cy) / 320));
+        g.style.setProperty('--ex', dx.toFixed(3)); g.style.setProperty('--ey', dy.toFixed(3));
+      });
+    };
+    const onMove = e => { last = { x: e.clientX, y: e.clientY }; if (!raf) raf = requestAnimationFrame(move); };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    cleanup.push(() => { document.removeEventListener('pointermove', onMove); cancelAnimationFrame(raf); });
+  }
+  // Aufgefächerte Karten: Reiter schalten die vordere Karte um (Tastatur: Tab + Enter/Leertaste, Pfeiltasten)
+  function k8fan(CAN) {
+    const root = $('#k8Fan'); if (!root) return;
+    const tabs = $$('[data-fan]', root), card = $('#k8FanCard');
+    const show = (i, focus) => {
+      const [k, h, d] = CAN[i];
+      tabs.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+      root.style.setProperty('--fan', i);
+      root.dataset.tone = String(i % 3);
+      $('.k8-fan-ico', card).innerHTML = k8ico(k);
+      $('.k8-fan-h', card).textContent = h;
+      $('.k8-fan-p', card).textContent = d;
+      $('.k8-fan-n', card).textContent = `${String(i + 1).padStart(2, '0')} / ${String(CAN.length).padStart(2, '0')}`;
+      if (!reduceMotion) { card.classList.remove('k8-in'); void card.offsetWidth; card.classList.add('k8-in'); }
+      if (focus) tabs[i].focus();
+    };
+    tabs.forEach((b, i) => {
+      b.addEventListener('click', () => show(i));
+      b.addEventListener('keydown', e => {
+        const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!n) return;
+        e.preventDefault(); show((i + n + tabs.length) % tabs.length, true);
+      });
+    });
+    return show;
+  }
+
   function pageHome() {
     title('');
     const main = mainProduct();
@@ -274,8 +630,8 @@
       : visualImg(main?.visual || 'display', { ...look, mount: 'stand' }, 1600, 1100, `${main ? main.name : 'AYVO Smart-Home-Display'} auf dem Standfuß – Konzept-Visualisierung`) + CONCEPT;
     const live = !hx('hero').image && has3D && main;
     const name = main ? main.name : 'AYVO';
-    const t1 = hx('hero').title1 || 'Dein Zuhause.', t2 = hx('hero').title2 || '';
-    const sys = hx('system');
+    const t1 = hx('hero').title1 || 'Dein Zuhause.', t2 = hx('hero').title2 || (hx('hero').title1 ? '' : 'Auf einen Blick.');
+    const sys = hx('system'), life = hx('lifestyle');
     const CAN = [
       ['light', 'Licht', 'Räume und Stimmungen mit einem Tipp schalten und dimmen.'],
       ['temp', 'Raumklima', 'Die Temperatur in jedem Raum im Blick.'],
@@ -284,161 +640,203 @@
       ['scene', 'Szenen', `${Object.keys(SCENES).join(', ').replace(/, ([^,]*)$/, ' oder $1')}. Mehrere Geräte auf einmal.`],
     ];
     const STEPS = [
-      ['Morgen', 'Guten Morgen.', 'Küche hell, Flur an, Schlafzimmer sanft.'],
-      ['Abend', 'Warm gedimmt.', 'Wohnzimmer gemütlich, alles andere leiser.'],
-      ['Kino', 'Licht runter.', 'Fast dunkel, nur ein leichter Schein.'],
-      ['Alles aus', 'Tür zu, alles aus.', 'Beim Gehen einmal tippen.'],
+      ['Morgen', 'Guten Morgen.', 'Küche hell, Flur an, Schlafzimmer sanft.', 'sun'],
+      ['Abend', 'Warm gedimmt.', 'Wohnzimmer gemütlich, alles andere leiser.', 'moon'],
+      ['Kino', 'Licht runter.', 'Fast dunkel, nur ein leichter Schein.', 'film'],
+      ['Alles aus', 'Tür zu, alles aus.', 'Beim Gehen einmal tippen.', 'power'],
     ];
-    const DETAILS = [
-      ['Glasfront', 'Eine durchgehende Glasfläche mit fein polierter Kante. Ruhig, klar und leicht abzuwischen.'],
-      ['Lichtleiste', 'Ein schmales Licht unten und an der Seite zeigt dir, was gerade passiert. Die Farbe stellst du selbst ein.'],
-      ['Wand oder Tisch', 'Mit der Wandhalterung flach an der Wand oder auf dem Standfuß leicht geneigt.'],
-    ];
+    // Laufband: Bereiche springen zu den Karten, Szenen zur Demo
+    const CHIPS = [...CAN.map(([k, h], i) => [k, h, `fan:${i}`]), ...STEPS.map(([sc, , , k]) => [k, sc, `scene:${sc}`])];
+    const chipRow = real => CHIPS.map(([k, h, to]) => real
+      ? `<li><button type="button" class="k8-chip" data-chip="${esc(to)}">${k8ico(k)}<span>${esc(h)}</span></button></li>`
+      : `<li><button type="button" class="k8-chip" tabindex="-1" data-chip="${esc(to)}">${k8ico(k)}<span>${esc(h)}</span></button></li>`).join('');
+    // Echte Zahlen aus den Shop-Daten (nichts geschätzt)
+    const gBody = (main?.groups || []).find(g => g.visualRole === 'body');
+    const gMount = (main?.groups || []).find(g => g.visualRole === 'mount');
+    const mounts = (gMount?.options || []).filter(o => /wand|stand/i.test(o.label));
+    const FACTS = [
+      gBody?.options.length ? [String(gBody.options.length), gBody.options.length === 1 ? 'Ausführung' : 'Ausführungen', gBody.options.map(o => o.label).join(', ')] : null,
+      mounts.length ? [String(mounts.length), mounts.length === 1 ? 'Montageart' : 'Montagearten', mounts.map(o => o.label).join(' oder ')] : null,
+      main ? [eur(main.price).replace(/,00(?=\s)/, ''), 'Preis ab', name] : null,
+      [String(state.products.length), state.products.length === 1 ? 'Produkt im Store' : 'Produkte im Store', ''],
+    ].filter(Boolean);
     const C = S.community || {};
     const R = C.reviews || [];
-    app.innerHTML = `
-      <div class="a7">
-      <section class="a7-hero" aria-labelledby="a7h">
-        <div class="a7-wrap a7-hero-copy">
-          <p class="a7-kicker">${esc(name)}${main ? `<span class="a7-stat"><span class="a7-dot" aria-hidden="true"></span>${esc(AVAIL[main.availability][0])}</span>` : ''}</p>
-          <h1 class="a7-h1" id="a7h">${esc(t1)}${t2 ? ` <span>${esc(t2)}</span>` : ''}</h1>
-          ${hx('hero').text ? `<p class="a7-lead">${esc(hx('hero').text)}</p>` : ''}
-          <div class="a7-cta">
-            ${main ? `<a class="btn primary" href="#konfigurieren" id="toCfg">Konfigurieren</a>` : ''}
-            <a class="a7-link" href="#erleben" id="discover">Ausprobieren ${chev}</a>
-          </div>
-          ${main ? `<p class="a7-price">ab ${eur(main.price)} <span>·</span> <a href="#warteliste" id="launch"><span>${launchText().html}</span></a></p>` : ''}
-        </div>
-        ${live ? `<div class="a7-stage nv-stage is-live" id="heroStage">
-            <div class="hx-3d" id="hx3d" aria-describedby="hxHint"></div>
-            <p class="hx-say" id="hxSay" role="status" aria-live="polite"></p>
-            ${CONCEPT}
-          </div>
-          <div class="a7-wrap a7-ctrl" role="group" aria-label="3D-Ansicht einstellen">
-            <div class="a7-seg" role="group" aria-label="Aufstellung"><button type="button" data-mount="stand" aria-pressed="true">Tisch</button><button type="button" data-mount="wall" aria-pressed="false">Wand</button></div>
-            <div class="a7-leds" role="group" aria-label="Lichtfarbe der Leiste">
+    const ctrl = live ? `<div class="k8-ctrl" role="group" aria-label="3D-Ansicht einstellen">
+            <div class="k8-seg" role="group" aria-label="Aufstellung"><button type="button" data-mount="stand" aria-pressed="true">Tisch</button><button type="button" data-mount="wall" aria-pressed="false">Wand</button></div>
+            <div class="k8-leds" role="group" aria-label="Lichtfarbe der Leiste">
               <button type="button" data-led="#4d8dff" aria-pressed="true" aria-label="Blau"><i class="led-blue"></i></button>
               <button type="button" data-led="#ffae5c" aria-pressed="false" aria-label="Warm"><i class="led-warm"></i></button>
               <button type="button" data-led="rgb" aria-pressed="false" aria-label="Farbwechsel"><i class="led-rgb"></i></button>
             </div>
-            <button type="button" class="a7-link" id="arBtn">In deinem Raum ansehen ${chev}</button>
+            <button type="button" class="k8-arlink" id="arBtn">${k8ico('home')}In deinem Raum ansehen</button>
+          </div>` : '';
+    app.innerHTML = `
+      <div class="k8">
+      <section class="a7-hero k8-hero" aria-labelledby="k8h">
+        <div class="k8-panel">
+          <div class="k8-hero-grid">
+            <div class="k8-hero-copy">
+              <p class="k8-kicker"><span>${esc(name)}</span>${main ? `<span class="k8-stat"><span class="k8-dot" aria-hidden="true"></span>${esc(AVAIL[main.availability][0])}</span>` : ''}</p>
+              <h1 class="k8-h1" id="k8h"><span>${esc(t1)}</span>${t2 ? ` <span>${esc(t2)}</span>` : ''}</h1>
+              <p class="k8-lead">${esc(hx('hero').text || 'Licht, Raumklima, Beschattung und Szenen auf einem ruhigen Bildschirm.')}</p>
+              <div class="k8-cta">
+                ${main ? `<a class="k8-btn" href="#konfigurieren" id="toCfg">Konfigurieren</a>` : ''}
+                <a class="k8-btn k8-btn-dark" href="#erleben" id="discover">Ausprobieren</a>
+              </div>
+              ${main ? `<p class="k8-price"><span>ab <b>${eur(main.price)}</b></span><a href="#warteliste" id="launch">${k8ico('cal')}<span>${launchText().html}</span></a></p>` : ''}
+            </div>
+            <div class="k8-stage-col">
+            ${live ? `<div class="k8-stage nv-stage is-live" id="heroStage">
+                <div class="hx-3d" id="hx3d" aria-describedby="hxHint"></div>
+                <p class="hx-say" id="hxSay" role="status" aria-live="polite"></p>
+                ${CONCEPT}
+              </div>`
+            : `<div class="k8-stage ${hx('hero').image ? 'has-photo' : ''}" id="heroStage">${hx('hero').image || has3D ? heroStatic : k8ghost('k8-ghost-hero k8-follow')}</div>`}
+            ${ctrl}
+            </div>
           </div>
-          <p class="a7-hint" id="hxHint">Zum Drehen ziehen. Auf den Bildschirm tippen schaltet Licht, Musik oder Temperatur.</p>`
-        : `<div class="a7-stage ${hx('hero').image ? 'has-photo' : ''}" id="heroStage">${heroStatic}</div>`}
+          ${hx('hero').image || has3D ? k8ghost('k8-ghost-peek k8-follow') : ''}
+        </div>
+        ${live ? '<p class="k8-hint" id="hxHint">Zum Drehen ziehen. Auf den Bildschirm tippen schaltet Licht, Musik oder Temperatur.</p>' : ''}
       </section>
 
-      <section class="a7-statement" aria-label="Was ist Ayvo">
-        <div class="a7-wrap">
-          <p class="a7-big a7-rv">${sys.title1 ? `${esc(sys.title1)} ` : 'Ein Bildschirm für dein ganzes Zuhause. '}<span>${sys.text ? esc(sys.text) : 'Licht, Raumklima, Beschattung und Szenen. Ruhig gestaltet, mit einem Tipp erreichbar und ohne Menüs, in denen man sich verliert.'}</span></p>
+      <section class="k8-marquee" aria-label="Was AYVO steuert">
+        <p class="k8-marquee-lbl">Steuert:</p>
+        <div class="k8-track">
+          <ul class="k8-belt">${chipRow(true)}</ul>
+          <ul class="k8-belt k8-copy" aria-hidden="true">${chipRow(false)}</ul>
         </div>
       </section>
 
-      <section class="a7-sec a7-places" aria-labelledby="a7p">
-        <div class="a7-wrap">
-          <h2 class="a7-h2 a7-rv" id="a7p">Passt an die Wand. <span>Und auf den Tisch.</span></h2>
-          <div class="a7-duo">
-            <figure class="a7-rv"><div class="a7-media">${slotImg('system', 'room:studiowall', { ...look, mount: 'wall' }, 1400, 1050, 'AYVO Smart-Home-Display an der Wand – Konzept-Visualisierung')}</div>
+      <section class="k8-sec" id="system" aria-labelledby="k8s">
+        <div class="k8-wrap">
+          ${k8head('grid', 'k8s', sys.title1 ? `${esc(sys.title1)}${sys.title2 ? ` <span>${esc(sys.title2)}</span>` : ''}` : 'Alles an einem Ort.', esc(sys.text || 'Licht, Raumklima, Beschattung und Szenen. Ruhig gestaltet, mit einem Tipp erreichbar und ohne Menüs, in denen man sich verliert.'))}
+          <div class="k8-fan a7-rv" id="k8Fan" data-tone="0">
+            <div class="k8-tabs" role="group" aria-label="Bereich wählen">${CAN.map(([k, h], i) => `<button type="button" class="k8-tab" data-fan="${i}" aria-pressed="${i === 0}" aria-controls="k8FanCard">${k8ico(k)}<span>${esc(h)}</span></button>`).join('')}</div>
+            <div class="k8-fan-stage">
+              <i class="k8-layer k8-l3" aria-hidden="true"></i><i class="k8-layer k8-l2" aria-hidden="true"></i><i class="k8-layer k8-l1" aria-hidden="true"></i>
+              <article class="k8-fan-card" id="k8FanCard" aria-live="polite">
+                <span class="k8-fan-ico" aria-hidden="true">${k8ico(CAN[0][0])}</span>
+                <p class="k8-fan-n">01 / ${String(CAN.length).padStart(2, '0')}</p>
+                <h3 class="k8-fan-h">${esc(CAN[0][1])}</h3>
+                <p class="k8-fan-p">${esc(CAN[0][2])}</p>
+                <a class="k8-more" href="#erleben" id="k8FanTry">In der Demo ansehen ${chev}</a>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="k8-sec" id="erleben" aria-labelledby="k8t">
+        <div class="k8-wrap">
+          ${k8head('play', 'k8t', 'Probier es aus.', 'Wähle einen Moment oder tippe direkt auf einen Raum. Die Oberfläche ist hier im Browser nachgebaut.', 'k8-t2')}
+          <div class="k8-try a7-rv">
+            <ol class="k8-steps nv-steps" aria-label="Szenen ausprobieren">
+              ${STEPS.map(([sc, h, d, k]) => `<li><button type="button" class="nv-step" data-step="${esc(sc)}" aria-pressed="false">${k8ico(k)}<span><b>${esc(h)}</b><small>${esc(d)}</small></span></button></li>`).join('')}
+            </ol>
+            <div class="k8-try-demo">${demoHtml()}</div>
+          </div>
+          <p class="k8-note">Konzept: Räume und Werte in der Vorschau sind Beispiele. Welche Geräte und Integrationen unterstützt werden, wird noch bekannt gegeben.</p>
+        </div>
+      </section>
+
+      <section class="k8-sec" aria-labelledby="k8p">
+        <div class="k8-wrap">
+          ${k8head('home', 'k8p', esc(life.title1 || 'Wand oder Tisch.'), esc(life.text || 'An der Wand im Flur oder auf dem Standfuß in der Küche. AYVO passt sich deinem Alltag an.'), 'k8-t3')}
+          <div class="k8-duo">
+            <figure class="k8-duo-card a7-rv"><div class="k8-media">${slotImg('system', 'room:studiowall', { ...look, mount: 'wall' }, 1400, 1050, 'AYVO Smart-Home-Display an der Wand – Konzept-Visualisierung')}</div>
               <figcaption><b>An der Wand.</b> Mit der Wandhalterung sitzt das Display flach und aufgeräumt, wie ein Bild mit Funktion.</figcaption></figure>
-            <figure class="a7-rv"><div class="a7-media">${slotImg('lifestyle', 'room:kitchen', { ...look, mount: 'stand' }, 1400, 1050, 'AYVO Smart-Home-Display auf dem Standfuß im Wohnzimmer – Konzept-Visualisierung')}</div>
+            <figure class="k8-duo-card a7-rv"><div class="k8-media">${slotImg('lifestyle', 'room:kitchen', { ...look, mount: 'stand' }, 1400, 1050, 'AYVO Smart-Home-Display auf dem Standfuß im Wohnzimmer – Konzept-Visualisierung')}</div>
               <figcaption><b>Auf dem Standfuß.</b> Leicht geneigt, damit du es im Vorbeigehen und im Sitzen gut siehst.</figcaption></figure>
           </div>
         </div>
       </section>
 
-      <section class="a7-sec a7-try" id="erleben" aria-labelledby="a7t">
-        <div class="a7-wrap a7-try-grid">
-          <div class="a7-try-copy">
-            <p class="a7-eyebrow a7-rv">Probier es aus</p>
-            <h2 class="a7-h2 a7-rv" id="a7t">Aus einem Tipp wird Stimmung.</h2>
-            <p class="a7-text a7-rv">Wähle einen Moment oder tippe direkt auf einen Raum. Die Oberfläche ist hier im Browser nachgebaut.</p>
-            <ol class="a7-steps nv-steps" aria-label="Szenen ausprobieren">
-              ${STEPS.map(([sc, h, d]) => `<li><button type="button" class="nv-step" data-step="${esc(sc)}" aria-pressed="false"><b>${esc(h)}</b><small>${esc(d)}</small></button></li>`).join('')}
-            </ol>
-          </div>
-          <div class="a7-try-demo a7-rv">${demoHtml()}</div>
-        </div>
-        <p class="a7-wrap a7-note">Konzept: Räume und Werte in der Vorschau sind Beispiele. Welche Geräte und Integrationen unterstützt werden, wird noch bekannt gegeben.</p>
-      </section>
+      ${main ? `<div class="k8-cfg">${quickCfgHtml(main)}</div>` : ''}
 
-      <section class="a7-sec a7-can" id="system" aria-labelledby="a7c">
-        <div class="a7-wrap a7-can-grid">
-          <h2 class="a7-h2 a7-rv" id="a7c">Alles, was zu Hause zählt. <span>An einem Ort.</span></h2>
-          <ul class="a7-list">${CAN.map(([k, h, d]) => `<li class="a7-rv">${ico(k)}<div><h3>${esc(h)}</h3><p>${esc(d)}</p></div></li>`).join('')}</ul>
+      <section class="k8-sec" id="community" aria-labelledby="k8c">
+        <div class="k8-wrap">
+          ${k8head('people', 'k8c', 'Unsere Community.', 'Ideen, Fragen und Neuigkeiten direkt vom Team. Komm vorbei und rede mit.', 'k8-t2')}
+          <div class="dc8" id="dcLive"></div>
+          ${FACTS.length ? `<div class="k8-facts-box a7-rv"><p class="k8-facts-lbl">Der Shop in Zahlen</p><ul class="k8-facts">${FACTS.map(([n, l, s]) => `<li><b>${esc(n)}</b><span>${esc(l)}</span>${s ? `<small>${esc(s)}</small>` : ''}</li>`).join('')}</ul></div>` : ''}
+          ${R.length ? `<div class="k8-reviews">${R.slice(0, 3).map(r => `<figure class="k8-review a7-rv"><blockquote>${esc(r.text)}</blockquote><figcaption>${esc(r.name || '')}</figcaption></figure>`).join('')}</div>` : ''}
         </div>
       </section>
 
-      ${main ? `<section class="a7-sec a7-detail" aria-labelledby="a7d">
-        <div class="a7-wrap">
-          <p class="a7-eyebrow a7-rv">Die Details</p>
-          <h2 class="a7-h2 a7-rv" id="a7d">Gebaut, um zu verschwinden.</h2>
-          <div class="a7-detail-media a7-rv">${visualImg(main.visual === 'mini' ? 'mini' : 'display', { ...look, mount: 'none' }, 1600, 1000, `${main.name} von vorne – Konzept-Visualisierung`, 2, 'cover')}${CONCEPT}</div>
-          <ol class="a7-facts">${DETAILS.map(([h, d], i) => `<li class="a7-rv"><span class="a7-num" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><h3>${esc(h)}</h3><p>${esc(d)}</p></li>`).join('')}</ol>
+      ${acc.length ? `<section class="k8-sec" aria-labelledby="k8z">
+        <div class="k8-wrap">
+          ${k8head('box', 'k8z', 'Zubehör und Sets.', 'Alles, damit das Display genau dort sitzt, wo du es brauchst.', 'k8-t3')}
+          <div class="grid k8-grid">${acc.map(card).join('')}</div>
+          <p class="k8-center"><a class="k8-btn k8-btn-ghost" href="/store" data-link>Alle Produkte ansehen</a></p>
         </div>
       </section>` : ''}
 
-      ${main ? quickCfgHtml(main) : ''}
-
-      ${acc.length ? `<section class="a7-sec a7-acc" aria-labelledby="a7z">
-        <div class="a7-wrap">
-          <div class="a7-head"><h2 class="a7-h2 a7-rv" id="a7z">Zubehör und Sets.</h2><a class="a7-link" href="/store" data-link>Alle Produkte ${chev}</a></div>
-          <div class="grid a7-grid">${acc.map(card).join('')}</div>
-        </div>
-      </section>` : ''}
-
-      <section class="a7-sec a7-flow" id="ablauf" aria-labelledby="a7f">
-        <div class="a7-wrap">
-          <h2 class="a7-h2 a7-rv" id="a7f">So läuft es ab.</h2>
-          <ol class="a7-flow-list">
-            <li class="a7-rv"><span class="a7-num" aria-hidden="true">01</span><h3>Zusammenstellen</h3><p>Farbe, Montage und Zubehör wählen. Der Preis rechnet sofort mit, der Server prüft ihn noch einmal nach.</p></li>
-            <li class="a7-rv"><span class="a7-num" aria-hidden="true">02</span><h3>${hasVK ? 'Anfragen oder bestellen' : 'Unverbindlich anfragen'}</h3><p>${hasVK ? 'Als unverbindliche Anfrage oder per Vorkasse. Die Bankdaten siehst du erst nach der Bestellung.' : 'Du schickst eine Anfrage. Es wird nichts abgebucht und du gehst keine Verpflichtung ein.'}</p></li>
-            <li class="a7-rv"><span class="a7-num" aria-hidden="true">03</span><h3>Wir melden uns</h3><p>Du bekommst sofort eine Bestellnummer. Sobald der Liefertermin feststeht, hörst du persönlich von uns.</p></li>
+      <section class="k8-sec" id="ablauf" aria-labelledby="k8f">
+        <div class="k8-wrap">
+          ${k8head('steps', 'k8f', 'So läuft es ab.', 'Drei Schritte, ohne Kleingedrucktes.')}
+          <ol class="k8-flow">
+            <li class="a7-rv"><span class="k8-big" aria-hidden="true">1</span><div><h3>Zusammenstellen</h3><p>Farbe, Montage und Zubehör wählen. Der Preis rechnet sofort mit, der Server prüft ihn noch einmal nach.</p></div></li>
+            <li class="a7-rv"><span class="k8-big" aria-hidden="true">2</span><div><h3>${hasVK ? 'Anfragen oder bestellen' : 'Unverbindlich anfragen'}</h3><p>${hasVK ? 'Als unverbindliche Anfrage oder per Vorkasse. Die Bankdaten siehst du erst nach der Bestellung.' : 'Du schickst eine Anfrage. Es wird nichts abgebucht und du gehst keine Verpflichtung ein.'}</p></div></li>
+            <li class="a7-rv"><span class="k8-big" aria-hidden="true">3</span><div><h3>Wir melden uns</h3><p>Du bekommst sofort eine Bestellnummer. Sobald der Liefertermin feststeht, hörst du persönlich von uns.</p></div></li>
           </ol>
         </div>
       </section>
 
-      <section class="a7-sec a7-join" id="community" aria-labelledby="a7w">
-        <div class="a7-wrap a7-join-grid">
-          <div id="warteliste">
-            <h2 class="a7-h2 a7-rv" id="a7w">Sei von Anfang an dabei.</h2>
-            <p class="a7-text a7-rv">Wir schreiben dir einmal, sobald du bestellen kannst. Kein Newsletter.</p>
-            <form id="waitForm" class="a7-form" novalidate><label class="sr" for="wlMail">E-Mail</label><input class="in" id="wlMail" type="email" autocomplete="email" placeholder="deine@email.de" required><input class="sr" tabindex="-1" autocomplete="off" id="wlHp" aria-hidden="true"><button class="btn primary" type="submit">Vormerken</button></form>
-            <p class="small muted" id="wlOut" role="status" aria-live="polite"></p>
-          </div>
-          <div class="a7-join-side">
-            ${R.length ? `<div class="reviews">${R.slice(0, 2).map(r => `<figure class="review"><blockquote>${esc(r.text)}</blockquote><figcaption>${esc(r.name || '')}</figcaption></figure>`).join('')}</div>` : ''}
-            <h3>Mitreden</h3><p class="muted">Ideen, Fragen und Neuigkeiten direkt vom Team.</p>
-            ${C.discordUrl ? `<a class="a7-link" href="${esc(C.discordUrl)}" target="_blank" rel="noopener">Zum Discord ${chev}</a>` : '<p class="small muted">Der Community-Link folgt.</p>'}
+      <section class="k8-sec k8-join-sec" aria-labelledby="k8w">
+        <div class="k8-wrap">
+          <div class="k8-join a7-rv" id="warteliste">
+            <div class="k8-join-copy">
+              <p class="k8-join-eye">${k8ico('mail')}Warteliste</p>
+              <h2 class="k8-h2" id="k8w">Sei von Anfang an dabei.</h2>
+              <p class="k8-join-text">Wir schreiben dir einmal, sobald du bestellen kannst. Kein Newsletter.</p>
+              <form id="waitForm" class="k8-form" novalidate><label class="sr" for="wlMail">E-Mail</label><input class="in" id="wlMail" type="email" autocomplete="email" placeholder="deine@email.de" required><input class="sr" tabindex="-1" autocomplete="off" id="wlHp" aria-hidden="true"><button class="k8-btn k8-btn-dark" type="submit">Vormerken</button></form>
+              <p class="k8-wl-out" id="wlOut" role="status" aria-live="polite"></p>
+            </div>
+            ${k8ghost('k8-ghost-side k8-follow')}
           </div>
         </div>
       </section>
 
-      <section class="a7-sec a7-faq" id="fragen" aria-labelledby="a7q">
-        <div class="a7-wrap a7-faq-grid">
-          <div><h2 class="a7-h2 a7-rv" id="a7q">Fragen und Antworten.</h2><a class="a7-link" href="/hilfe" data-link>Alle Fragen ${chev}</a></div>
-          <div class="a7-acc-list">${faqItems().map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a).replace(/\n/g, '<br>')}</p></details>`).join('')}</div>
+      <section class="k8-sec" id="fragen" aria-labelledby="k8q">
+        <div class="k8-wrap k8-narrow">
+          ${k8head('ask', 'k8q', 'Fragen und Antworten.', 'Das Wichtigste kurz erklärt.', 'k8-t2')}
+          <div class="k8-faq">${faqItems().map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a).replace(/\n/g, '<br>')}</p></details>`).join('')}</div>
+          <p class="k8-center"><a class="k8-more" href="/hilfe" data-link>Alle Fragen ${chev}</a></p>
         </div>
       </section>
 
-      <section class="a7-end" aria-labelledby="a7e">
-        <div class="a7-wrap">
-          <h2 class="a7-h2" id="a7e">Dein Zuhause wartet.</h2>
-          <div class="a7-cta">${main ? `<a class="btn primary" href="/produkt/${esc(main.slug)}" data-link>Jetzt konfigurieren</a>` : ''}<a class="a7-link" href="/store" data-link>Alle Produkte ${chev}</a></div>
+      <section class="k8-end" aria-labelledby="k8e">
+        <div class="k8-wrap">
+          <div class="k8-end-card a7-rv">
+            <h2 class="k8-h2" id="k8e">Dein Zuhause wartet.</h2>
+            <div class="k8-cta">${main ? `<a class="k8-btn" href="/produkt/${esc(main.slug)}" data-link>Jetzt konfigurieren</a>` : ''}<a class="k8-btn k8-btn-ghost" href="/store" data-link>Alle Produkte</a></div>
+          </div>
         </div>
       </section>
       </div>`;
     const smooth = id => e => { e.preventDefault(); $(id)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }); };
     $('#discover').addEventListener('click', smooth('#erleben'));
+    $('#k8FanTry').addEventListener('click', smooth('#erleben'));
     $('#toCfg')?.addEventListener('click', smooth('#konfigurieren'));
     $('#launch')?.addEventListener('click', smooth('#warteliste'));
     initDemo();
     $$('.nv-step', app).forEach(b => b.addEventListener('click', () => $(`#demo [data-scene="${CSS.escape(b.dataset.step)}"]`)?.click()));
+    const fan = k8fan(CAN);
+    // Laufband-Chips: zum Bereich springen und ihn gleich auswählen
+    $$('[data-chip]', app).forEach(b => b.addEventListener('click', () => {
+      const [kind, v] = b.dataset.chip.split(':');
+      if (kind === 'fan') { fan?.(+v); $('#system').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }); }
+      else { $(`#demo [data-scene="${CSS.escape(v)}"]`)?.click(); $('#erleben').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }); }
+    }));
     if (main) {
       initQuickCfg(main);
       // Erst die Seite zeigen, dann das große 3D oben bauen
       let alive = true; cleanup.push(() => { alive = false; });
       if (live) requestAnimationFrame(() => setTimeout(() => { if (alive) initHeroLive(main, look); }, 30));
     }
-    liveClock(); initLaunch(); initWaitlist();
+    liveClock(); initLaunch(); initWaitlist(); k8eyes();
+    window.AyvoDiscord && window.AyvoDiscord.mount(document.getElementById('dcLive'), state.settings.community || {});
   }
 
   /* =====================================================================
@@ -903,7 +1301,7 @@
       stage.insertAdjacentHTML('beforeend', `${CONCEPT}<span class="hint">Ziehen zum Drehen</span>`);
       // v6.3: 3D erst bauen, wenn man in die Nähe scrollt; danach nur rechnen, solange es zu sehen ist
       whenNear(stage, () => {
-        viewer = V.viewer(stage, { interactive: true, autoSpin: true });
+        viewer = V.viewer(stage, { interactive: true, autoSpin: !reduceMotion });
         viewer.set(p.visual, lookFor(p, sel));
         io = new IntersectionObserver(([e]) => { if (e.isIntersecting) viewer.start(); else viewer.stop(); }, { rootMargin: '120px' });
         io.observe(stage);
@@ -1124,7 +1522,7 @@
       $$('canvas', stage).forEach(c => { c.hidden = !s || s.type !== '3d'; });
       if (!s) { stage.insertAdjacentHTML('beforeend', productImg(p, { sel, w: 1200, h: 990 }).html); return; }
       if (s.type === 'img') { stage.insertAdjacentHTML('beforeend', `<img src="${esc(s.im.url)}" alt="${esc(s.im.alt)}">`); return; }
-      if (!viewer) viewer = V.viewer(stage);
+      if (!viewer) viewer = V.viewer(stage, { autoSpin: !reduceMotion });
       viewer.set(p.visual, lookFor(p, sel)); viewer.start();
       stage.insertAdjacentHTML('beforeend', `${CONCEPT}<span class="hint">Ziehen zum Drehen</span>`);
     }

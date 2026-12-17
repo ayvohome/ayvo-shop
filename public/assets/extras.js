@@ -274,7 +274,7 @@
   }
   function chatWidget() {
     if ($('#askAyvo')) return;
-    html(document.body, 'beforeend', `<button type="button" class="ask-fab" id="askAyvo" aria-expanded="false" aria-controls="askBox"><span class="ask-bars" aria-hidden="true"><i></i><i></i></span><span>Frag Ayvo</span></button>
+    html(document.body, 'beforeend', `<button type="button" class="ask-fab" id="askAyvo" aria-expanded="false" aria-controls="askBox"><svg class="ask-geist" viewBox="40 90 930 830" aria-hidden="true" focusable="false"><path class="g-b" d="M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z"/><rect class="g-e" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="g-e" x="530" y="350" width="91" height="224" rx="45.5"/></svg><span>Frag Ayvo</span></button>
       <section class="ask-box" id="askBox" hidden aria-label="Frag Ayvo – Chat"><header><b>Frag Ayvo</b><button type="button" class="ann-x" id="askX" aria-label="Chat schließen">×</button></header>
       <div class="ask-log" id="askLog" aria-live="polite"><p class="msg bot">Hallo! Ich bin der Ayvo-Assistent für den Shop. Frag mich zu Versand, Zahlung, Bestellung, Datenschutz oder Produkten.</p></div>
       <div class="ask-chips">${['Wie lange dauert der Versand?', 'Wie kann ich bezahlen?', 'Wo ist meine Bestellung?', 'Läuft AYVO lokal?'].map(x => `<button type="button" class="chip" data-ask="${esc(x)}">${esc(x)}</button>`).join('')}</div>
@@ -367,7 +367,7 @@
     document.body.classList.toggle('is-maint', !!m);
     if (!m || sessionStorage.getItem('ayvo.preview') === '1' || /^\/rechtliches\//.test(path)) return false;
     S0.title('Gleich wieder da');
-    S0.app.innerHTML = `<div class="wrap maint"><div class="maint-mark" aria-hidden="true"><i></i><i></i></div><h1 class="display">Gleich wieder da.</h1><p class="lead">${esc(m.text || 'Wir bauen gerade um.')}</p>
+    S0.app.innerHTML = `<div class="wrap maint"><svg class="maint-geist" viewBox="40 90 930 830" aria-hidden="true" focusable="false"><path class="g-b" d="M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z"/><rect class="g-e" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="g-e" x="530" y="350" width="91" height="224" rx="45.5"/></svg><h1 class="display">Gleich wieder da.</h1><p class="lead">${esc(m.text || 'Wir bauen gerade um.')}</p>
       <p class="small muted">Rechtliches: <a href="/rechtliches/impressum" data-link>Impressum</a> · <a href="/rechtliches/datenschutz" data-link>Datenschutz</a></p></div>`;
     return true;
   }

@@ -23,21 +23,26 @@ window.AyvoVisual = (() => {
   const FONT = '-apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
 
   /* ---------- Bildschirm-Inhalt: AYVO Oberfläche (nach dem echten Gerät, 15.12.) ----------
-     Dunkles Nachtblau, Uhr oben links, leuchtendes Ayvo-Zeichen in der Mitte,
+     Dunkles Nachtblau, Uhr oben links, leuchtender Ayvo-Geist in der Mitte,
      Status-Karte rechts und drei Kacheln unten. */
   const BLUE = '#4d8dff';
-  function logoBars(g, cx, cy, h, glow = true) {
-    const w = h * .34, gap = h * .2, skew = h * .12;
+  /* Ayvo-Geist (neues Logo seit v8): heller Körper mit sanftem Verlauf, blauer Glow,
+     zwei dunkle Augen. cx/cy = Mitte, h = Höhe des Geists in Pixeln. */
+  const GEIST_KOERPER = 'M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z';
+  let GEIST_PFAD = null;
+  function logoGeist(g, cx, cy, h, glow = true) {
+    // Umriss des Körpers im 1024er-Raster: x 67..951, y 103..901
+    const s = h / 798, ox = cx - 509 * s, oy = cy - 502 * s;
+    GEIST_PFAD ||= new Path2D(GEIST_KOERPER);
     g.save();
-    if (glow) { g.shadowColor = 'rgba(70,140,255,.95)'; g.shadowBlur = h * .55; }
-    const grd = g.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); grd.addColorStop(0, '#f2f7ff'); grd.addColorStop(1, '#a9c8ff');
-    g.fillStyle = grd;
-    [-1, 1].forEach(s => {
-      const x = cx + s * (w / 2 + gap / 2);
-      g.beginPath(); const r = w / 2;
-      g.moveTo(x - r + skew / 2, cy - h / 2 + r); g.arc(x + skew / 2, cy - h / 2 + r, r, Math.PI, 0);
-      g.lineTo(x + r - skew / 2, cy + h / 2 - r); g.arc(x - skew / 2, cy + h / 2 - r, r, 0, Math.PI); g.closePath(); g.fill();
-    });
+    g.translate(ox, oy); g.scale(s, s);
+    if (glow) { g.shadowColor = 'rgba(70,140,255,.9)'; g.shadowBlur = h * .5; }
+    const grd = g.createLinearGradient(0, 103, 0, 901); grd.addColorStop(0, '#f2f7ff'); grd.addColorStop(1, '#a9c8ff');
+    g.fillStyle = grd; g.fill(GEIST_PFAD);
+    g.shadowBlur = 0; g.shadowColor = 'transparent';
+    // Augen: zwei abgerundete Rechtecke
+    g.fillStyle = '#0a1328';
+    [348, 530].forEach(x => { rr(g, x, 350, 91, 224, 45.5); g.fill(); });
     g.restore();
   }
   // Zustand der Bildschirm-Oberfläche (Uhr live, Kacheln antippbar)
@@ -62,8 +67,8 @@ window.AyvoVisual = (() => {
       [56, 36, 16].forEach(r => { g.beginPath(); g.arc(wx, wy, r, Math.PI * 1.22, Math.PI * 1.78); g.stroke(); });
       g.fillStyle = '#dfe8ff'; g.beginPath(); g.arc(wx, wy - 2, 6, 0, 7); g.fill();
       house(W - 170, 140, 64);
-      // Ayvo-Zeichen
-      logoBars(g, W * .45, H * .4, 250);
+      // Ayvo-Zeichen (Geist)
+      logoGeist(g, W * .45, H * .4, 270);
       g.save(); g.shadowColor = 'rgba(70,140,255,.8)'; g.shadowBlur = 30; g.fillStyle = '#e8f0ff'; g.font = `italic 400 82px ${FONT}`; g.textAlign = 'center'; g.fillText('Ayvo', W * .45, H * .4 + 220); g.restore();
       // Status-Karte
       const sx = W - 600, sy = 360, sw = 470, sh2 = 400;
@@ -555,7 +560,7 @@ window.AyvoVisual = (() => {
 
   /* v6.3: Fertige Bilder im Browser merken (IndexedDB). Beim nächsten Besuch sind sie sofort da,
      statt neu gerechnet zu werden. Ändert sich das 3D-Modell, VERSION erhöhen. */
-  const VERSION = 'ayvo3d-v8';
+  const VERSION = 'ayvo3d-v9';
   let idbP = null;
   function idb() {
     if (!idbP) idbP = new Promise(res => {

@@ -30,6 +30,9 @@ const swap = (txt, find, rep, label) => need(txt, find, label || find).split(fin
 // 2) Bilder + Schrift als Daten einbetten
 const LOGO = b64('assets/logo.svg', 'image/svg+xml'), LOGO_HELL = b64('assets/logo-hell.svg', 'image/svg+xml'), FAV = b64('assets/favicon.svg', 'image/svg+xml');
 let css = rd('assets/store.css');
+// v8: Geist-Bild (Footer, Sticker) ebenfalls einbetten
+const GEIST = b64('assets/geist.svg', 'image/svg+xml');
+css = css.split('/assets/geist.svg').join(GEIST);
 css = swap(css, 'url(/assets/fonts/manrope-latin.woff2)', `url(${b64('assets/fonts/manrope-latin.woff2', 'font/woff2')})`);
 css = swap(css, 'url(/assets/fonts/manrope-latin-ext.woff2)', `url(${b64('assets/fonts/manrope-latin-ext.woff2', 'font/woff2')})`);
 let theme = rd('assets/theme.js');
@@ -44,6 +47,7 @@ server = server.replace("location.href = '/team'", "location.reload()");
 
 // 4) Seitenwechsel über # statt über echte Pfade
 let store = rd('assets/store.js');
+store = store.split('/assets/logo-hell.svg').join(LOGO_HELL); // v8: Platzhalter-Logo einbetten
 const LOC = `const LOC = () => { const h = location.hash.startsWith('#/') ? location.hash.slice(1) : '/'; const u = new URL(h, 'http://ayvo.local'); return { pathname: u.pathname, search: u.search, hash: u.hash }; };\n`;
 store = swap(store, "  const app = $('#app');\n", "  const app = $('#app');\n" + LOC, 'Start');
 store = store.split('location.pathname').join('LOC().pathname').split('location.search').join('LOC().search');
@@ -61,7 +65,7 @@ store = swap(store, "window.addEventListener('popstate', route);",
 //    ayvo-shop.html?team   -> Team-Panel (Passwort ayvo-home-eu)
 const bodyOf = (doc, label) => {
   const m = doc.match(/<body[^>]*>([\s\S]*)<\/body>/); if (!m) throw new Error('Body fehlt: ' + label);
-  return m[1].replace(/<script src="[^"]+"( defer)?><\/script>\n?/g, '').split('src="/assets/logo.svg"').join(`src="${LOGO}"`);
+  return m[1].replace(/<script src="[^"]+"( defer)?><\/script>\n?/g, '').split('src="/assets/logo.svg"').join(`src="${LOGO}"`).split('src="/assets/geist.svg"').join(`src="${GEIST}"`);
 };
 let shopDoc = rd('index.html');
 shopDoc = swap(shopDoc, '<a href="/team">Team-Zugang</a>', '<a href="?team">Team-Zugang</a>', 'Team-Link');

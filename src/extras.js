@@ -66,6 +66,16 @@ function migrate(d) {
   if (d.payment && !d.payment.mollie) d.payment.mollie = { enabled: false, mode: 'api', link: '', methods: 'PayPal, Kreditkarte, Apple Pay, Klarna, SEPA' };
   for (const o of d.orders || []) { if (!Array.isArray(o.notes)) o.notes = o.internalNote ? [{ at: o.updatedAt || o.createdAt, by: 'Team', text: o.internalNote }] : []; }
   for (const u of d.users || []) if (!u.role) u.role = 'owner';
+  // Version 8: neue Ausführung „Sand“ einmalig bei allen Produkten mit Farbauswahl ergänzen.
+  // Läuft nur einmal (Merker in d.migrations) – wer Sand danach löscht, bekommt es nicht zurück.
+  d.migrations = d.migrations && typeof d.migrations === 'object' ? d.migrations : {};
+  if (!d.migrations.sand) {
+    for (const p of d.products || []) for (const g of p.groups || []) {
+      if (g.visualRole !== 'body' || !Array.isArray(g.options) || g.options.some(o => /^sand$/i.test(o.label || ''))) continue;
+      g.options.push({ id: crypto.randomUUID(), label: 'Sand', description: 'Warmes, helles Beige. Passt zu Holz und hellen Wänden.', price: 0, available: true, isDefault: false, hex: '#cdb999', requires: [] });
+    }
+    d.migrations.sand = true;
+  }
 }
 
 /* ---------------- Rollen ---------------- */

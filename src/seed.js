@@ -23,6 +23,7 @@ function seedData() {
   const finishes = (prefix = '') => ([
     { id: id(), label: 'Schwarz', description: 'Wie das echte Gerät: dunkles Gehäuse, schwarze Glasfront.', price: 0, available: true, isDefault: true, hex: '#16171a', requires: [] },
     { id: id(), label: 'Weiß', description: 'Helles Gehäuse für helle Räume.', price: 0, available: true, isDefault: false, hex: '#ecebe6', requires: [] },
+    { id: id(), label: 'Sand', description: 'Warmes, helles Beige. Passt zu Holz und hellen Wänden.', price: 0, available: true, isDefault: false, hex: '#cdb999', requires: [] },
   ]);
 
   // ---------- Display ----------

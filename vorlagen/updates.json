@@ -2,6 +2,18 @@
   "hinweis": "Vorlagen für Update-Texte. Wird NICHT automatisch gepostet – ein Mensch kopiert den Text, prüft ihn und veröffentlicht ihn selbst.",
   "updates": [
     {
+      "version": "8.0.0",
+      "datum": "2026-12-17",
+      "titel": "Neuer Look mit Geist-Logo",
+      "punkte": [
+        "Verspielter neuer Look in den Ayvo-Farben: großes blaues Startfeld, runde Knöpfe, große Zahlen",
+        "Der Ayvo-Geist ist jetzt unser Logo: in Kopf- und Fußzeile, im Tab-Symbol, im Ladebild und auf dem Gerät im 3D",
+        "Neue Ausführung Sand: warmes, helles Beige",
+        "Unsere Discord-Community auf der Startseite, mit echter Mitgliederzahl, sobald das Widget an ist",
+        "Neue Texte der Startseite auch auf Englisch"
+      ]
+    },
+    {
       "version": "7.2.0",
       "datum": "2026-12-16",
       "titel": "Feinschliff für Handy und Kasse",

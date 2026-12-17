@@ -1,4 +1,4 @@
-# AYVO Shop (Version 7.3)
+# AYVO Shop (Version 8.0)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -7,6 +7,58 @@ geschütztes **Team-Panel unter `/team`**.
 > **Hinweis:** Alle Bilder sind **Demo-Darstellungen** (steht auch im Shop). Preise und Angaben
 > vor dem Start im Team-Panel prüfen. Rechtstexte sind **Vorlagen mit Platzhaltern** –
 > eigene Daten eintragen und rechtlich prüfen lassen.
+
+---
+
+## 8.0 = Neuer Look im verspielten Stil + Geist-Logo + Discord live (17.12.)
+
+Hallo Christoph, das ist neu in Version 8:
+
+- **Neuer Look.** Das Design ist von verspielten Lern-App-Seiten inspiriert: großes blaues
+  Startfeld mit riesiger, fetter Überschrift, dicke runde Knöpfe mit „3D-Kante“, ein Laufband
+  mit Bereichen, aufgefächerte Karten, große Zahlen und ein großer, runder Fußbereich mit
+  riesigem „AYVO“. Das ist eine **eigene Umsetzung in den Ayvo-Farben** (Schwarz, Weiß, Grau,
+  Ayvo-Blau). Keine fremden Texte, Bilder oder Figuren übernommen.
+- **Geist-Logo überall.** Der Ayvo-Geist steht jetzt in Kopfzeile und Fußbereich, im Favicon
+  (Tab-Symbol), im Ladebild, auf dem Gerätebildschirm im 3D-Modell, im Vorschaubild für
+  geteilte Links (`og.png`), im Team-Panel und auf dem Knopf „Frag Ayvo“. Auf der Startseite
+  lugt der Geist frech ins blaue Feld.
+- **Neue Ausführung „Sand“** (warmes, helles Beige). Bei bestehenden Shop-Daten wird sie
+  **einmalig automatisch** bei Produkten mit Farbauswahl ergänzt. Wer Sand danach im
+  Team-Panel löscht, bekommt sie nicht wieder.
+- **Discord live.** Auf der Startseite im Abschnitt „Unsere Community“ stehen die echte
+  Mitgliederzahl, wie viele gerade online sind, und kleine Profilbilder. Ohne Einrichtung
+  erscheint nur ein Beitreten-Knopf (oder „Der Community-Link folgt.“), **keine erfundenen Zahlen**.
+- **Englisch:** Die neuen Texte der Startseite und des Discord-Blocks sind übersetzt
+  (ein paar unsichtbare Screenreader-Texte mit Zahlen bleiben noch deutsch).
+
+Logo-Dateien: `public/assets/logo.svg` (dunkel, für hellen Grund), `public/assets/logo-hell.svg`
+(hell, für dunklen Grund), `public/assets/favicon.svg` (Geist auf blauem Quadrat),
+`public/assets/geist.svg` (nur der Geist).
+
+### Discord-Zahlen einschalten (Schritt für Schritt)
+
+1. In **Discord** deinen Server öffnen → **Servereinstellungen** → **Widget**.
+2. **„Server-Widget aktivieren“** einschalten.
+3. Dort die **Server-ID** kopieren (lange Zahl, 17 bis 20 Ziffern).
+4. Im selben Fenster einen **Einladungskanal** wählen. Nur dann kennt der Shop auch die
+   **Gesamtzahl** der Mitglieder (sonst nur „gerade online“).
+5. **Team-Panel** → **Einstellungen** → Kasten **Community**:
+   **Discord-Einladungslink** (z. B. `https://discord.gg/…`) und **Discord-Server-ID** eintragen.
+6. **„Verbindung testen“** drücken. Der Shop sagt dir, ob das Widget an ist und welche Zahlen ankommen.
+7. **„Einstellungen speichern“**.
+8. **Netlify-Version:** danach **Veröffentlichen** und die neue `shop-daten.json` hochladen,
+   genau wie unter [Netlify: „Veröffentlichen“ (wichtig!)](#netlify-veröffentlichen-wichtig) beschrieben.
+   Sonst siehst nur du die Änderung.
+
+Ehrlich:
+- Die Discord-Abfrage wurde aus der Entwicklungsumgebung **nicht live gegen Discord getestet**,
+  nur mit nachgebauten Antworten. Bitte nach dem Einrichten einmal selbst auf der Startseite ansehen.
+- Die Zahlen holt der **Browser des Besuchers direkt bei discord.com** (öffentliche Widget- und
+  Einladungs-Daten, kein Passwort, kein Token). Unser Server ist nicht beteiligt.
+- Die Zahlen werden pro Besucher **5 Minuten zwischengespeichert**. Sie sind also nicht sekundengenau.
+- Ist das Widget aus, die ID falsch oder Discord nicht erreichbar, zeigt der Shop nur den
+  Beitreten-Knopf, ohne Zahlen.
 
 ---
 

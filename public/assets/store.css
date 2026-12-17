@@ -1910,3 +1910,932 @@ a:hover{color:var(--accent-h)}
 .page-404 a{display:inline-flex;align-items:center;min-height:44px;padding:0 22px;border-radius:980px;background:#2f6fe4;color:#fff;text-decoration:none;font-weight:600}
 .page-404 a:hover{background:#2560cc}
 .page-404 a:focus-visible{outline:2px solid #5b9bff;outline-offset:3px}
+
+/* ===== Schicht v8 – Knowunity-Stil (17.12.) =====
+   Design-System v8: klobige Pill-Knöpfe mit 3D-Kante, runde Karten und Felder,
+   fette Überschriften, schlichter Kopf mit Pill-Hover, Footer als großes
+   abgerundetes Panel (im Dunkel-Modus hell, im Hell-Modus dunkel) mit riesigem
+   „AYVO“, Ladebild mit hüpfendem, blinzelndem Geist.
+   Farben: nur Schwarz/Weiß/Grau und Ayvo-Blau. Neue Klassen beginnen mit „v8-“. */
+
+/* ---------- Grundwerte ---------- */
+:root{--v8-btn:#2f6fe4;--v8-btn-h:#3a78ec;--v8-btn-ink:#fff;--v8-btn-edge:#1b4fb0;
+  --v8-ghost:#fff;--v8-ghost-ink:#1d1d1f;--v8-ghost-line:rgba(0,0,0,.2);--v8-ghost-edge:#d2d2d7;
+  --v8-ease:cubic-bezier(.22,1,.36,1)}
+[data-theme=dark]{--v8-btn:#f5f5f7;--v8-btn-h:#ffffff;--v8-btn-ink:#0b0b0d;--v8-btn-edge:#9aa3b2;
+  --v8-ghost:#161617;--v8-ghost-ink:#f5f5f7;--v8-ghost-line:rgba(255,255,255,.22);--v8-ghost-edge:#2a2a2d}
+
+/* ---------- Überschriften ---------- */
+h1,h2{font-weight:800;letter-spacing:-.03em}
+h1.display,h2.title{font-weight:800}
+
+/* ---------- Knöpfe: klobige Pille mit Kante unten ---------- */
+html[data-theme] .btn{font-weight:700;letter-spacing:-.01em;border-radius:999px}
+html[data-theme] .btn.primary,html[data-theme] .cta-end .btn.primary{
+  min-height:50px;padding:0 28px;font-weight:800;font-size:16px;
+  background:var(--v8-btn);color:var(--v8-btn-ink);border:0;
+  box-shadow:0 5px 0 var(--v8-btn-edge);margin-bottom:5px;
+  transition:transform .12s var(--v8-ease),box-shadow .12s var(--v8-ease),background-color .2s}
+html[data-theme] .btn.primary::before{display:none}
+html[data-theme] .btn.primary:hover,html[data-theme] .cta-end .btn.primary:hover{
+  background:var(--v8-btn-h);color:var(--v8-btn-ink);transform:translateY(-1px);box-shadow:0 6px 0 var(--v8-btn-edge)}
+html[data-theme] .btn.primary:active{transform:translateY(3px)!important;box-shadow:0 2px 0 var(--v8-btn-edge);transition-duration:.06s}
+html[data-theme] .btn.primary:disabled,html[data-theme] .btn.primary[disabled],html[data-theme] .btn.primary.is-disabled{
+  background:var(--soft2);color:var(--mute);box-shadow:0 5px 0 var(--surface2);transform:none}
+html[data-theme] .btn.primary .spin{border-color:color-mix(in srgb,var(--v8-btn-ink) 30%,transparent);border-top-color:var(--v8-btn-ink)}
+
+html[data-theme] .btn.ghost,html[data-theme] .cta-end .btn.ghost{
+  min-height:50px;padding:0 26px;font-weight:700;
+  background:var(--v8-ghost);color:var(--v8-ghost-ink);border:1px solid var(--v8-ghost-line);
+  box-shadow:0 4px 0 var(--v8-ghost-edge);margin-bottom:4px;backdrop-filter:none;-webkit-backdrop-filter:none;
+  transition:transform .12s var(--v8-ease),box-shadow .12s var(--v8-ease),border-color .2s}
+html[data-theme] .btn.ghost:hover{background:var(--v8-ghost);border-color:var(--ink2);transform:translateY(-1px);box-shadow:0 5px 0 var(--v8-ghost-edge)}
+html[data-theme] .btn.ghost:active{transform:translateY(3px)!important;box-shadow:0 1px 0 var(--v8-ghost-edge);transition-duration:.06s}
+
+html[data-theme] .btn.sm{min-height:40px;padding:0 18px;font-size:14px}
+html[data-theme] .btn.primary.sm{box-shadow:0 3px 0 var(--v8-btn-edge);margin-bottom:3px}
+html[data-theme] .btn.ghost.sm{box-shadow:0 3px 0 var(--v8-ghost-edge);margin-bottom:3px}
+html[data-theme] .btn.primary.sm:active,html[data-theme] .btn.ghost.sm:active{transform:translateY(2px)!important;box-shadow:0 1px 0 var(--v8-btn-edge)}
+/* Fokus-Ring bleibt gut sichtbar (Blau, Abstand zur Kante) */
+html[data-theme] .btn:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+
+/* ---------- Karten und Felder ---------- */
+.card{border-radius:28px}
+.in,textarea.in,select.in{border-radius:14px}
+
+/* ---------- Kopf: schlicht, Logo links, Pill-Hover ---------- */
+.nav-in{height:64px}
+.brand .logo{height:30px;width:auto}
+.links{gap:4px}
+.links a{font-size:14px;font-weight:600;color:var(--ink2);padding:10px 16px;border-radius:999px;transition:background-color .2s,color .2s}
+.links a:hover,[data-theme=dark] .links a:hover{background:var(--surface2);color:var(--ink)}
+.links a[aria-current=page],[data-theme=dark] .links a[aria-current=page]{background:var(--surface2);color:var(--ink);box-shadow:none;border-radius:999px}
+.icon{border-radius:999px}
+.icon:hover,[data-theme=dark] .icon:hover{background:var(--surface2);color:var(--ink)}
+@media (min-width:1001px){
+  .nav-in>nav{flex:1;display:flex;justify-content:center}
+}
+@media (max-width:1000px){
+  .links,.banner+.nav .links{top:var(--menu-top,64px)}
+  .links a{font-size:26px;font-weight:800;letter-spacing:-.03em}
+  .links a:hover,.links a[aria-current=page],[data-theme=dark] .links a[aria-current=page]{background:none}
+  /* Menü-Knopf als runder dunkler Knopf */
+  .icon.menu,[data-theme=dark] .icon.menu{background:#1d1d1f;color:#f5f5f7;border:1px solid rgba(255,255,255,.14);margin-left:4px}
+  .icon.menu:hover,[data-theme=dark] .icon.menu:hover{background:#2a2a2d;color:#fff}
+}
+
+/* ---------- Footer: großes rundes Panel ---------- */
+.foot,[data-theme=dark] .foot{background:transparent;border:0;padding:clamp(40px,6vw,80px) clamp(8px,1.4vw,20px) clamp(8px,1.4vw,20px)}
+.v8-foot-panel{
+  --ink:#1d1d1f;--ink2:#424245;--mute:#6e6e73;--line:rgba(0,0,0,.12);--accent:#0a5fd6;--accent-h:#0b4fb0;
+  max-width:1400px;margin:0 auto;border-radius:40px;background:#f5f5f7;color:var(--ink);
+  padding:clamp(32px,5vw,64px) clamp(22px,4.5vw,64px) 26px;
+  display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
+[data-theme=light] .v8-foot-panel{
+  --ink:#f5f5f7;--ink2:#d2d2d7;--mute:#a1a1a6;--line:rgba(255,255,255,.14);--accent:#5b9bff;--accent-h:#86b4ff;
+  background:#111113}
+.v8-foot-panel :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+/* Reihenfolge fest: Kopf, Spalten, Darstellungs-Knöpfe (extras.js), Riesen-Wort, Copyright */
+.v8-foot-top{order:1;margin-bottom:clamp(28px,4vw,44px)}
+.v8-foot-panel .foot-cols{order:2}
+.v8-foot-panel .a11y-row{order:3;margin-top:28px;border-top:1px solid var(--line)}
+.v8-foot-word{order:4}
+.v8-foot-panel .foot-bottom{order:5}
+.v8-foot-panel .v8-foot-brand{display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--ink);text-decoration:none;font-weight:900;font-size:20px;letter-spacing:.02em}
+.v8-foot-panel .v8-foot-brand:hover{color:var(--ink)}
+.v8-foot-plate{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#2f6fe4;transform:rotate(-6deg);box-shadow:0 4px 0 #1b4fb0;transition:transform .25s var(--v8-ease)}
+.v8-foot-brand:hover .v8-foot-plate{transform:rotate(0)}
+.v8-foot-geist,[data-theme=dark] img.v8-foot-geist{width:32px;height:auto;filter:none}
+.v8-foot-panel h2{font-size:13px;font-weight:800;letter-spacing:0;color:var(--ink);margin-bottom:12px;text-transform:none}
+.v8-foot-panel .foot-cols a{display:block;font-size:14px;font-weight:500;color:var(--ink2);padding:6px 0;min-height:0}
+.v8-foot-panel .foot-cols a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:.2em}
+.v8-foot-panel .a11y-row .link-btn{color:var(--ink);font-weight:600;font-size:14px}
+.v8-foot-panel .a11y-row .link-btn[aria-pressed=true]{color:var(--accent);font-weight:800}
+.v8-foot-word{margin:clamp(20px,3vw,36px) 0 0;font-weight:900;text-transform:uppercase;line-height:.78;letter-spacing:-.05em;color:var(--ink);
+  font-size:clamp(84px,24vw,400px);font-size:34cqw;text-align:center;white-space:nowrap;user-select:none;padding-bottom:.04em}
+.v8-foot-panel .foot-bottom{margin-top:clamp(14px,2vw,24px);padding-top:18px;border-top:1px solid var(--line);color:var(--mute);font-size:12.5px}
+@media (max-width:640px){
+  .v8-foot-panel{border-radius:28px}
+  .v8-foot-panel .foot-cols{gap:24px 16px}
+}
+
+/* ---------- Ladebild: Geist hüpft rein und blinzelt ---------- */
+.intro,[data-theme=dark] .intro{background:#000;gap:18px}
+[data-theme=light] .intro{background:#fff}
+.intro-mark{display:none}
+.v8-intro-geist{display:block;width:132px;height:auto;overflow:visible;animation:v8GeistIn .7s var(--v8-ease) both}
+.v8-ig-body{fill:#f5f5f7}
+.v8-ig-eye{fill:#0b0b0d;transform-box:fill-box;transform-origin:center;animation:v8Blink .28s .75s ease-in-out both}
+[data-theme=light] .v8-ig-body{fill:#1d1d1f}
+[data-theme=light] .v8-ig-eye{fill:#fff}
+.intro p,[data-theme=dark] .intro p{color:#f5f5f7;font-size:30px;font-weight:900;font-style:normal;letter-spacing:-.03em;text-shadow:none;animation:v8IntroTxt .45s .3s var(--v8-ease) both}
+[data-theme=light] .intro p{color:#1d1d1f}
+@keyframes v8GeistIn{0%{opacity:0;transform:translateY(40px) scale(.7)}55%{opacity:1;transform:translateY(-10px) scale(1.04)}78%{transform:translateY(3px) scale(.99)}100%{transform:none}}
+@keyframes v8Blink{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.1)}}
+@keyframes v8IntroTxt{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  .v8-intro-geist,.v8-ig-eye,.intro p,[data-theme=dark] .intro p{animation:none}
+  html[data-theme] .btn.primary,html[data-theme] .btn.ghost,.v8-foot-plate{transition:none}
+  html[data-theme] .btn.primary:hover,html[data-theme] .btn.ghost:hover,.v8-foot-brand:hover .v8-foot-plate{transform:none}
+}
+
+
+/* =====================================================================
+   v8 Startseite – Knowunity-Stil (nur Inspiration), AYVO-Farben
+   Alle Klassen beginnen mit „k8-“. Wird am Ende in store.css übernommen.
+   Aufbau: Hero-Panel, Laufband, aufgefächerte Karten, Demo, Wand/Tisch,
+   Konfigurator, Community, Zubehör, Ablauf, Warteliste, Fragen, Schluss.
+   ===================================================================== */
+.k8{--k8-blue:#5b9bff;--k8-blue2:#4d8dff;--k8-cta:#2f6fe4;--k8-ink:#0b0b0d;--k8-r:32px;--k8-rbig:40px;
+  --k8-card:var(--surface);--k8-card2:var(--surface2);overflow-x:clip}
+[data-theme=light] .k8{--k8-card:#f5f5f7;--k8-card2:#ebebef}
+.k8-wrap{max-width:1200px;margin:0 auto;padding:0 var(--gutter)}
+.k8-narrow{max-width:860px}
+.k8-sec{padding:clamp(72px,9vw,128px) 0 0}
+.k8-center{text-align:center;margin-top:clamp(28px,4vw,44px)}
+.k8-ico{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- Klobige Pill-Knöpfe ---------- */
+.k8-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:54px;padding:0 30px;margin-bottom:5px;border:0;border-radius:999px;
+  background:#fff;color:var(--k8-ink);font:inherit;font-size:17px;font-weight:800;letter-spacing:-.01em;text-decoration:none;cursor:pointer;white-space:nowrap;
+  box-shadow:0 5px 0 #b9c6dc;transition:transform .12s cubic-bezier(.22,1,.36,1),box-shadow .12s cubic-bezier(.22,1,.36,1),background-color .2s}
+.k8-btn:hover{transform:translateY(-1px);box-shadow:0 6px 0 #b9c6dc;color:var(--k8-ink)}
+.k8-btn:active{transform:translateY(3px);box-shadow:0 2px 0 #b9c6dc;transition-duration:.06s}
+.k8-btn-dark{background:var(--k8-ink);color:#f5f5f7;box-shadow:0 5px 0 #000}
+.k8-btn-dark:hover{background:#1d1d1f;color:#fff;box-shadow:0 6px 0 #000}
+.k8-btn-dark:active{box-shadow:0 2px 0 #000}
+.k8-btn-ghost{background:var(--k8-card2);color:var(--ink);box-shadow:0 5px 0 var(--line-strong)}
+.k8-btn-ghost:hover{color:var(--ink);box-shadow:0 6px 0 var(--line-strong)}
+.k8-btn-ghost:active{box-shadow:0 2px 0 var(--line-strong)}
+.k8-btn:focus-visible{outline:3px solid var(--k8-ink);outline-offset:4px}
+.k8-btn-ghost:focus-visible{outline-color:var(--accent)}
+[data-theme=light] .k8-btn:not(.k8-btn-dark):not(.k8-btn-ghost){box-shadow:0 5px 0 #a9b8d3}
+.k8-more{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--accent);font-weight:700;text-decoration:none}
+.k8-more:hover{text-decoration:underline;text-underline-offset:.2em}
+.k8-more .a7-chev{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- Abschnitts-Kopf mit Sticker ---------- */
+.k8-head{text-align:center;max-width:780px;margin:0 auto clamp(36px,5vw,56px)}
+.k8-sticker{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:20px;background:var(--k8-blue);color:var(--k8-ink);transform:rotate(-7deg);
+  box-shadow:0 5px 0 #2f6fe4;margin-bottom:22px}
+.k8-sticker .k8-ico{width:30px;height:30px;stroke-width:1.9}
+.k8-sticker.k8-t2{background:var(--ink);color:var(--bg);transform:rotate(6deg);box-shadow:0 5px 0 var(--line-strong)}
+.k8-sticker.k8-t3{background:var(--k8-cta);color:#fff;transform:rotate(-4deg);box-shadow:0 5px 0 #1b4fb0}
+.k8-h2{font-size:clamp(34px,5vw,64px);line-height:1;letter-spacing:-.035em;font-weight:900;color:var(--ink);text-wrap:balance}
+.k8-h2 span{color:var(--mute)}
+.k8-sub{margin:18px auto 0;max-width:44ch;font-size:clamp(17px,1.6vw,21px);line-height:1.45;color:var(--mute);text-wrap:pretty}
+
+/* ---------- 1 Hero-Panel ---------- */
+.k8 .k8-hero{padding:0;text-align:left;overflow:visible}
+.k8-panel{position:relative;overflow:hidden;isolation:isolate;margin:0 clamp(0px,1vw,12px);border-radius:0 0 var(--k8-rbig) var(--k8-rbig);
+  background:radial-gradient(120% 90% at 85% 10%,#6aa6ff 0%,transparent 55%),linear-gradient(165deg,var(--k8-blue) 0%,var(--k8-blue2) 100%);color:var(--k8-ink);
+  padding:clamp(36px,5vw,72px) 0 clamp(96px,8vw,120px)}
+.k8-hero-grid{max-width:1280px;margin:0 auto;padding:0 var(--gutter);display:grid;grid-template-columns:minmax(0,10fr) minmax(0,13fr);gap:clamp(16px,3vw,48px);align-items:center}
+.k8-stage-col{min-width:0}
+.k8-kicker{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:clamp(15px,1.3vw,17px);font-weight:800;letter-spacing:-.01em}
+.k8-stat{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:5px 12px;border-radius:999px;background:rgba(11,11,13,.12)}
+.k8-dot{width:8px;height:8px;border-radius:50%;background:var(--k8-ink)}
+.k8-h1{margin-top:clamp(14px,2vw,22px);font-size:clamp(46px,6.3vw,100px);line-height:.9;letter-spacing:-.03em;font-weight:900;text-transform:uppercase;color:var(--k8-ink);text-wrap:balance;hyphens:manual;overflow-wrap:normal}
+.k8-h1 span{display:block}
+.k8-lead{margin-top:clamp(18px,2.4vw,28px);max-width:30ch;font-size:clamp(18px,1.7vw,22px);line-height:1.4;font-weight:600;color:rgba(11,11,13,.82)}
+.k8-cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:clamp(24px,3vw,36px)}
+.k8-price{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:18px;font-size:15px;font-weight:600;color:rgba(11,11,13,.82)}
+.k8-price b{color:var(--k8-ink);font-weight:900}
+.k8-price a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--k8-ink);text-decoration:underline;text-decoration-color:rgba(11,11,13,.35);text-underline-offset:.25em}
+.k8-price a:hover{text-decoration-color:var(--k8-ink)}
+.k8-price .k8-ico{width:18px;height:18px}
+.k8-panel :focus-visible{outline-color:var(--k8-ink)}
+
+/* 3D-Bühne im Panel: ohne eigene dunkle Fläche, nur ein weicher Schatten-Kreis */
+.k8 .k8-stage{position:relative;max-width:none;margin:0;padding:0;height:clamp(340px,37vw,540px);border-radius:var(--k8-r);overflow:visible}
+.k8 .k8-stage.nv-stage.is-live,[data-theme=light] .k8 .k8-stage.nv-stage.is-live{background:radial-gradient(48% 46% at 50% 56%,rgba(11,11,13,.2),transparent 72%)}
+.k8 .k8-stage.nv-stage::before{width:80%;height:62%;top:54%}
+.k8 .k8-stage.nv-stage.is-live::after{border-radius:var(--k8-r)}
+.k8 .k8-stage .concept{left:12px;bottom:10px;background:rgba(255,255,255,.55);color:var(--k8-ink);backdrop-filter:none}
+.k8 .k8-stage:not(.is-live) img{width:100%;height:100%;object-fit:contain}
+.k8 .k8-stage.has-photo{overflow:hidden}
+.k8 .k8-stage.has-photo img{object-fit:cover}
+.k8 .hx-say{background:var(--k8-ink);color:#f5f5f7;border:0;font-weight:700}
+
+/* Steuerung unter der Bühne */
+.k8-ctrl{position:relative;z-index:2;margin-top:clamp(4px,1vw,12px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 12px}
+.k8-seg{display:inline-flex;padding:4px;border-radius:999px;background:rgba(11,11,13,.14)}
+.k8-seg button{min-height:44px;min-width:76px;padding:0 18px;border:0;border-radius:999px;background:none;color:var(--k8-ink);font:inherit;font-size:15px;font-weight:800;cursor:pointer;transition:background-color .2s,color .2s}
+.k8-seg button:hover{background:rgba(11,11,13,.08)}
+.k8-seg button[aria-pressed=true]{background:var(--k8-ink);color:#fff}
+.k8-leds{display:inline-flex;gap:2px;padding:0 4px;border-radius:999px;background:rgba(11,11,13,.14)}
+.k8-leds button{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;border-radius:50%;cursor:pointer}
+.k8-leds i{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(11,11,13,.35);transition:box-shadow .2s}
+.k8-leds button[aria-pressed=true] i{box-shadow:0 0 0 3px #8fbaff,0 0 0 5px var(--k8-ink)}
+.k8-arlink{display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px;border:0;border-radius:999px;background:rgba(255,255,255,.3);color:var(--k8-ink);font:inherit;font-size:15px;font-weight:800;cursor:pointer;transition:background-color .2s}
+.k8-arlink:hover{background:rgba(255,255,255,.48)}
+.k8-hint{max-width:1280px;margin:14px auto 0;padding:0 calc(var(--gutter) + clamp(0px,1vw,12px));font-size:13px;color:var(--mute);text-align:center}
+
+/* Der Geist lugt vom unteren Panelrand herein */
+.k8-ghost{display:block;overflow:visible}
+.k8-ghost-body{fill:#fff}
+.k8-eyes{fill:#0e0f12;transform:translate(calc(var(--ex,0) * 38px),calc(var(--ey,0) * 30px));transition:transform .35s cubic-bezier(.22,1,.36,1)}
+.k8-eyes rect{transform-box:fill-box;transform-origin:center;animation:k8blink 6s 2s infinite}
+.k8-ghost-peek{position:absolute;z-index:1;left:clamp(16px,34%,520px);bottom:calc(clamp(118px,13vw,190px) * -.24);width:clamp(118px,13vw,190px);height:auto;
+  transform:rotate(-9deg);filter:drop-shadow(0 10px 18px rgba(11,11,13,.18));animation:k8peek 1s .5s cubic-bezier(.22,1,.36,1) both}
+.k8-ghost-hero{width:min(64%,380px);height:100%;margin:0 auto;transform:rotate(-6deg);filter:drop-shadow(0 24px 40px rgba(11,11,13,.22))}
+@keyframes k8peek{from{transform:translateY(70%) rotate(-9deg)}to{transform:rotate(-9deg)}}
+@keyframes k8blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.12)}}
+
+/* ---------- 2 Laufband ---------- */
+.k8-marquee{display:flex;align-items:center;gap:14px;max-width:1440px;margin:clamp(22px,3vw,34px) auto 0;padding:0 clamp(0px,1vw,12px) 0 calc(var(--gutter) + clamp(0px,1vw,12px))}
+.k8-marquee-lbl{flex:none;font-size:15px;font-weight:900;color:var(--ink);letter-spacing:-.01em}
+.k8-track{display:flex;flex:1;min-width:0;overflow:hidden;padding:4px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 60px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 60px),transparent)}
+.k8-belt{flex:none;display:flex;gap:10px;padding:0 10px 0 0;margin:0;list-style:none;animation:k8belt 46s linear infinite}
+.k8-track:hover .k8-belt,.k8-track:focus-within .k8-belt{animation-play-state:paused}
+@keyframes k8belt{to{transform:translateX(-100%)}}
+.k8-chip{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 20px 0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:#1d1d1f;color:#f5f5f7;
+  font:inherit;font-size:15px;font-weight:700;white-space:nowrap;cursor:pointer;transition:background-color .2s}
+.k8-chip .k8-ico{width:20px;height:20px;color:var(--k8-blue)}
+button.k8-chip:hover{background:#2f6fe4}
+button.k8-chip:hover .k8-ico{color:#fff}
+button.k8-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.k8-copy .k8-chip{cursor:default}
+
+/* ---------- 3 Aufgefächerte Karten ---------- */
+.k8-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-bottom:clamp(36px,5vw,56px)}
+.k8-tab{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px 0 16px;border-radius:999px;border:0;background:var(--k8-card2);color:var(--ink);font:inherit;font-size:16px;font-weight:800;cursor:pointer;
+  box-shadow:0 4px 0 var(--line);transition:background-color .2s,color .2s,transform .12s,box-shadow .12s}
+.k8-tab:hover{transform:translateY(-1px)}
+.k8-tab:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.k8-tab[aria-pressed=true]{background:var(--k8-blue);color:var(--k8-ink);box-shadow:0 4px 0 #2f6fe4}
+.k8-fan-stage{--fan:0;position:relative;max-width:780px;margin:0 auto;padding:0 clamp(8px,3vw,24px) clamp(30px,4vw,44px)}
+.k8-layer{position:absolute;inset:0 clamp(8px,3vw,24px) clamp(30px,4vw,44px);border-radius:var(--k8-r);transition:transform .6s cubic-bezier(.22,1,.36,1),background-color .4s}
+.k8-l1{background:var(--k8-blue);transform:translate(-3%,14px) rotate(calc(-3deg - var(--fan) * .6deg))}
+.k8-l2{background:var(--k8-cta);transform:translate(4%,24px) rotate(calc(4deg + var(--fan) * .5deg))}
+.k8-l3{background:var(--k8-card2);transform:translate(-6%,34px) rotate(calc(-7deg + var(--fan) * .8deg))}
+.k8-fan[data-tone="1"] .k8-l1{background:var(--k8-card2)}
+.k8-fan[data-tone="1"] .k8-l3{background:var(--k8-blue)}
+.k8-fan[data-tone="2"] .k8-l2{background:var(--mute)}
+.k8-fan-card{position:relative;min-height:clamp(320px,34vw,400px);display:flex;flex-direction:column;align-items:flex-start;border-radius:var(--k8-r);background:var(--k8-card);
+  padding:clamp(28px,4vw,52px);box-shadow:0 30px 60px -30px rgba(0,0,0,.45);border:1px solid var(--line)}
+[data-theme=light] .k8-fan-card{background:#fff;box-shadow:0 30px 60px -30px rgba(0,0,0,.25)}
+.k8-fan-ico{display:grid;place-items:center;width:clamp(64px,7vw,84px);height:clamp(64px,7vw,84px);border-radius:24px;background:var(--k8-blue);color:var(--k8-ink)}
+.k8-fan-ico .k8-ico{width:44%;height:44%;stroke-width:1.7}
+.k8-fan-n{position:absolute;top:clamp(28px,4vw,52px);right:clamp(28px,4vw,52px);font-size:14px;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
+.k8-fan-h{margin-top:auto;padding-top:clamp(28px,4vw,48px);font-size:clamp(36px,5vw,60px);line-height:1;font-weight:900;letter-spacing:-.035em;text-transform:uppercase;color:var(--ink)}
+.k8-fan-p{margin-top:14px;max-width:36ch;font-size:clamp(17px,1.6vw,21px);line-height:1.45;color:var(--mute)}
+.k8-fan-card .k8-more{margin-top:14px}
+.k8-fan-card.k8-in{animation:k8in .5s cubic-bezier(.22,1,.36,1)}
+@keyframes k8in{from{opacity:.2;transform:translateY(16px) rotate(-1.2deg) scale(.985)}to{opacity:1;transform:none}}
+
+/* ---------- 4 Probier es aus ---------- */
+.k8-try{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(16px,2.4vw,32px);align-items:center;border-radius:var(--k8-rbig);background:var(--k8-card);padding:clamp(14px,2.4vw,32px)}
+.k8 .k8-steps{list-style:none;display:flex;flex-direction:column;gap:10px;margin:0;padding:0}
+.k8 .k8-steps .nv-step{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:12px 20px 12px 14px;border-radius:999px;border:0;background:var(--k8-card2);color:var(--ink);
+  text-align:left;box-shadow:0 4px 0 var(--line);transition:background-color .2s,color .2s,transform .12s,box-shadow .12s}
+.k8 .k8-steps .nv-step:hover{transform:translateY(-1px);background:var(--k8-card2)}
+.k8 .k8-steps .nv-step:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.k8 .k8-steps .nv-step>.k8-ico{width:42px;height:42px;padding:10px;border-radius:50%;background:var(--bg);color:var(--accent)}
+.k8 .k8-steps .nv-step b{display:block;font-size:17px;font-weight:800;letter-spacing:-.015em}
+.k8 .k8-steps .nv-step small{display:block;font-size:14px;line-height:1.35;color:var(--mute);margin-top:2px}
+.k8 .k8-steps .nv-step[aria-pressed=true]{background:var(--k8-blue);color:var(--k8-ink);box-shadow:0 4px 0 #2f6fe4}
+.k8 .k8-steps .nv-step[aria-pressed=true] small{color:rgba(11,11,13,.78)}
+.k8 .k8-steps .nv-step[aria-pressed=true]>.k8-ico{background:var(--k8-ink);color:#fff}
+.k8-try-demo .demo{margin:0;border-radius:calc(var(--k8-rbig) - 12px)}
+.k8-note{margin:22px auto 0;max-width:70ch;text-align:center;font-size:13px;color:var(--mute)}
+
+/* ---------- 5 Wand oder Tisch ---------- */
+.k8-duo{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,2.4vw,28px)}
+.k8-duo-card{margin:0;border-radius:var(--k8-r);background:var(--k8-card);padding:10px 10px 0;overflow:hidden}
+.k8-media{position:relative;aspect-ratio:4/3;border-radius:calc(var(--k8-r) - 10px);overflow:hidden;background:var(--k8-card2)}
+.k8-media img.cover{width:100%;height:100%;object-fit:cover}
+.k8-media .concept{position:absolute;left:14px;bottom:12px}
+.k8-duo-card figcaption{padding:20px clamp(14px,2vw,24px) 26px;font-size:17px;line-height:1.45;color:var(--mute)}
+.k8-duo-card figcaption b{display:block;margin-bottom:4px;font-size:clamp(22px,2.2vw,28px);font-weight:900;letter-spacing:-.03em;color:var(--ink)}
+
+/* ---------- 6 Schnell-Konfigurator als großes Panel ---------- */
+.k8-cfg{max-width:1200px;margin:clamp(72px,9vw,128px) auto 0;padding:0 var(--gutter)}
+.k8 #konfigurieren{padding:0;scroll-margin-top:90px}
+.k8 #konfigurieren .qc{max-width:none;padding:clamp(14px,2.4vw,32px);border-radius:var(--k8-rbig);background:var(--k8-card);gap:clamp(16px,2.4vw,32px)}
+.k8 #konfigurieren .qc-stage{border:0;border-radius:calc(var(--k8-rbig) - 12px);background:radial-gradient(60% 64% at 50% 52%,#3a6fd0 0%,#183466 55%,#0a1222 100%)}
+[data-theme=light] .k8 #konfigurieren .qc-stage{background:radial-gradient(60% 64% at 50% 52%,#cfe0ff 0%,#a9c6fb 60%,#86aef6 100%)}
+.k8 #konfigurieren .qc-stage .hint{color:#e6eefc}
+[data-theme=light] .k8 #konfigurieren .qc-stage .hint{color:var(--k8-ink)}
+.k8 #konfigurieren .qc-panel{background:none;border:0;box-shadow:none;padding:clamp(8px,2vw,24px)}
+.k8 #konfigurieren .qc-panel .eyebrow{color:var(--accent);text-transform:none;letter-spacing:0;font-size:15px;font-weight:800}
+.k8 #konfigurieren .qc-panel .title{font-size:clamp(30px,3.4vw,44px);font-weight:900;letter-spacing:-.035em;line-height:1.02;background:none;-webkit-text-fill-color:currentColor;color:var(--ink)}
+
+/* ---------- 7 Community + echte Zahlen ---------- */
+.k8-facts-box{margin-top:clamp(20px,3vw,32px);border-radius:var(--k8-r);background:var(--k8-card);padding:clamp(24px,3.4vw,40px)}
+.k8-facts-lbl{font-size:14px;font-weight:800;color:var(--mute);text-align:center}
+.k8-facts{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:24px 16px;text-align:center}
+.k8-facts b{display:block;font-size:clamp(40px,5vw,64px);line-height:1;font-weight:900;letter-spacing:-.04em;color:var(--accent);font-variant-numeric:tabular-nums}
+.k8-facts span{display:block;margin-top:8px;font-size:16px;font-weight:800;color:var(--ink)}
+.k8-facts small{display:block;margin-top:2px;font-size:14px;color:var(--mute)}
+.k8-reviews{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:16px}
+.k8-review{margin:0;border-radius:var(--k8-r);background:var(--k8-card);padding:28px}
+.k8-review blockquote{margin:0;font-size:19px;line-height:1.4;font-weight:600;color:var(--ink)}
+.k8-review figcaption{margin-top:10px;font-size:14px;color:var(--mute)}
+
+/* ---------- 8 Zubehör ---------- */
+.k8 .k8-grid{margin-top:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.k8 .k8-grid .card{border-radius:var(--k8-r);background:var(--k8-card);border:0}
+.k8 .k8-grid .card .img{border-radius:calc(var(--k8-r) - 10px);margin:10px 10px 0;border:0;background:var(--k8-card2)}
+
+/* ---------- 9 Ablauf ---------- */
+.k8-flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2vw,24px)}
+.k8-flow li{position:relative;overflow:hidden;border-radius:var(--k8-r);background:var(--k8-card);padding:clamp(26px,3vw,36px);min-height:300px;display:flex;flex-direction:column;justify-content:space-between;gap:28px}
+.k8-big{display:block;font-size:clamp(96px,11vw,150px);line-height:.8;font-weight:900;letter-spacing:-.06em;color:var(--accent)}
+.k8-flow li:nth-child(2) .k8-big{color:var(--ink)}
+.k8-flow h3{font-size:clamp(22px,2.2vw,26px);font-weight:900;letter-spacing:-.03em;color:var(--ink)}
+.k8-flow p{margin-top:8px;color:var(--mute);line-height:1.5}
+
+/* ---------- 10 Warteliste mit Geist ---------- */
+.k8-join{position:relative;overflow:hidden;border-radius:var(--k8-rbig);background:linear-gradient(160deg,var(--k8-blue),var(--k8-blue2));color:var(--k8-ink);
+  padding:clamp(32px,5vw,72px) clamp(24px,5vw,72px);scroll-margin-top:90px;min-height:clamp(320px,30vw,400px);display:flex;align-items:center}
+.k8-join-copy{position:relative;z-index:1;max-width:560px}
+.k8-join-eye{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 10px;border-radius:999px;background:rgba(11,11,13,.12);font-size:14px;font-weight:800}
+.k8-join-eye .k8-ico{width:18px;height:18px}
+.k8-join .k8-h2{margin-top:16px;color:var(--k8-ink);text-transform:uppercase;font-size:clamp(34px,4.6vw,60px);line-height:.92}
+.k8-join-text{margin-top:14px;font-size:18px;font-weight:600;color:rgba(11,11,13,.82)}
+.k8-form{display:flex;gap:10px;margin-top:26px;max-width:500px}
+#waitForm.k8-form .in{flex:1 1 auto;min-width:0;height:54px;min-height:54px;border-radius:999px;padding:0 22px;border:2px solid transparent;background:#fff;color:var(--k8-ink);font-size:16px}
+.k8-form .in::placeholder{color:#6e6e73}
+.k8-form .in:focus{border-color:var(--k8-ink);box-shadow:none}
+.k8-form .k8-btn{flex:none}
+.k8-wl-out{min-height:1.5em;margin-top:10px;font-size:15px;font-weight:700;color:var(--k8-ink)}
+.k8-ghost-side{position:absolute;right:clamp(-60px,-2vw,-10px);bottom:-14%;width:clamp(200px,30vw,400px);height:auto;transform:rotate(-12deg);filter:drop-shadow(0 16px 30px rgba(11,11,13,.2))}
+
+/* ---------- 11 Fragen ---------- */
+.k8-faq{border-top:2px solid var(--line)}
+.k8-faq details{border-bottom:2px solid var(--line)}
+.k8-faq summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:44px;padding:24px 4px;font-size:clamp(18px,1.8vw,21px);font-weight:800;letter-spacing:-.015em;color:var(--ink);cursor:pointer}
+.k8-faq summary::-webkit-details-marker{display:none}
+.k8-faq summary::after{content:"";flex:none;width:36px;height:36px;border-radius:50%;background:var(--k8-card2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b9bff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center/18px no-repeat;transition:transform .25s cubic-bezier(.22,1,.36,1)}
+[data-theme=light] .k8-faq summary::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a5fd6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E")}
+.k8-faq details[open] summary::after{transform:rotate(90deg)}
+.k8-faq summary:hover{color:var(--accent)}
+.k8-faq p{padding:0 4px 26px;max-width:64ch;color:var(--mute);line-height:1.55}
+
+/* ---------- 12 Schluss ---------- */
+.k8-end{padding:clamp(72px,9vw,128px) 0 0}
+.k8-end-card{border-radius:var(--k8-rbig);background:var(--k8-card);padding:clamp(48px,7vw,96px) var(--gutter);text-align:center}
+.k8-end-card .k8-h2{text-transform:uppercase;font-size:clamp(40px,7vw,96px);line-height:.9}
+.k8-end-card .k8-cta{justify-content:center}
+
+/* Einblenden beim Scrollen */
+.k8 .rv{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease-out),transform .7s var(--ease-out);transition-delay:calc(var(--d,0) * 60ms)}
+.k8 .rv.rv-on{opacity:1;transform:none}
+
+/* ---------- Tablet ---------- */
+@media (max-width:900px){
+  .k8-hero-grid{grid-template-columns:1fr}
+  .k8 .k8-stage{height:min(78vw,440px)}
+  .k8-try{grid-template-columns:1fr}
+  .k8 .k8-steps{display:grid;grid-template-columns:1fr 1fr}
+  .k8-flow{grid-template-columns:1fr}
+  .k8-flow li{min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:20px}
+  .k8-big{font-size:84px;min-width:.62em}
+  .k8-ghost-peek{left:auto;right:clamp(16px,5vw,40px)}
+}
+/* ---------- Handy ---------- */
+@media (max-width:640px){
+  .k8-panel{margin:0;border-radius:0 0 32px 32px;padding-bottom:104px}
+  .k8-h1{font-size:clamp(40px,12.4vw,60px)}
+  .k8-cta .k8-btn{flex:1 1 auto}
+  .k8 .k8-stage{height:min(86vw,360px)}
+  .k8-ctrl{gap:8px}
+  .k8-arlink{flex:1 1 100%;justify-content:center}
+  .k8-ghost-peek{width:112px;bottom:-26px;right:18px}
+  .k8-marquee{flex-direction:column;align-items:stretch;gap:10px;padding:0}
+  .k8-marquee-lbl{padding:0 var(--gutter)}
+  .k8 .k8-steps{grid-template-columns:1fr}
+  .k8 .k8-steps .nv-step{min-height:56px;border-radius:24px}
+  .k8-duo{grid-template-columns:1fr}
+  .k8-fan-stage{padding-left:6px;padding-right:6px}
+  .k8-layer{left:6px;right:6px}
+  .k8-tab{flex:1 1 auto;justify-content:center}
+  .k8-form{flex-direction:column}
+  #waitForm.k8-form .in{flex:none;width:100%}
+  .k8-form .k8-btn{width:100%}
+  .k8-join{min-height:0;padding-bottom:150px;align-items:flex-start}
+  .k8-ghost-side{width:170px;right:-14px;bottom:-34px}
+  .k8-big{font-size:64px}
+}
+/* ---------- Weniger Bewegung ---------- */
+@media (prefers-reduced-motion:reduce){
+  .k8-belt{animation:none}
+  .k8-copy{display:none}
+  .k8-track{-webkit-mask-image:none;mask-image:none}
+  .k8-track .k8-belt{flex:1 1 auto;flex-wrap:wrap;padding:0;justify-content:flex-start}
+  .k8-ghost-peek,.k8-eyes rect,.k8-fan-card.k8-in{animation:none}
+  .k8-eyes,.k8-layer,.k8-btn,.k8-tab,.k8 .k8-steps .nv-step{transition:none}
+  .k8-btn:hover,.k8-tab:hover,.k8 .k8-steps .nv-step:hover{transform:none}
+}
+
+
+/* v8 Discord (wird am Ende in store.css übernommen) – Präfix dc8- */
+.dc8{
+  --dc8-blue:#5b9bff; --dc8-ink:var(--ink,#f5f5f7); --dc8-mute:var(--mute,#a1a1a6);
+  --dc8-surf:var(--surface,#161617); --dc8-surf2:var(--surface2,#1d1d1f); --dc8-line:rgba(255,255,255,.1);
+  --dc8-ring:var(--bg,#000); --dc8-sk:rgba(255,255,255,.08); --dc8-sk2:rgba(255,255,255,.16);
+  --dc8-btn:#f5f5f7; --dc8-btn-ink:#0b0b0d; --dc8-btn-edge:#a1a1a6;
+  display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center;
+  color:var(--dc8-ink);max-width:100%;min-width:0
+}
+[data-theme=light] .dc8{
+  --dc8-blue:#0a5fd6; --dc8-line:rgba(0,0,0,.1); --dc8-ring:var(--bg,#fff);
+  --dc8-sk:rgba(0,0,0,.06); --dc8-sk2:rgba(0,0,0,.12);
+  --dc8-btn:#1d1d1f; --dc8-btn-ink:#fff; --dc8-btn-edge:#000
+}
+
+/* Kopf: Icon + Servername klein */
+.dc8-head{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 14px 6px 10px;border-radius:999px;
+  border:1px solid var(--dc8-line);background:var(--dc8-surf);color:var(--dc8-mute);font-size:13px;font-weight:600}
+.dc8-ico{display:inline-flex;color:var(--dc8-blue);flex:none}
+.dc8-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* Zahlen-Reihe */
+.dc8-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(24px,6vw,72px);width:100%}
+.dc8-stat{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;position:relative}
+.dc8-num{font-size:clamp(44px,8vw,84px);font-weight:900;line-height:.95;letter-spacing:-.03em;
+  color:var(--dc8-blue);font-variant-numeric:tabular-nums}
+.dc8-lbl{font-size:14px;font-weight:600;color:var(--dc8-mute)}
+.dc8-stat--live{flex-direction:column}
+.dc8-stat--live .dc8-num{display:inline-flex;align-items:center}
+.dc8-dot{position:absolute;top:6px;right:-16px;width:10px;height:10px;border-radius:50%;background:var(--dc8-blue)}
+.dc8-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--dc8-blue);animation:dc8-puls 1.8s ease-out infinite}
+@keyframes dc8-puls{from{transform:scale(1);opacity:.6}to{transform:scale(2.8);opacity:0}}
+
+/* Avatar-Reihe */
+.dc8-avs{list-style:none;margin:0;padding:0 0 0 12px;display:flex;flex-wrap:wrap;justify-content:center;max-width:100%}
+.dc8-av{position:relative;width:44px;height:44px;margin-left:-12px;border-radius:50%;overflow:hidden;flex:none;
+  background:var(--dc8-surf2);border:3px solid var(--dc8-ring);display:grid;place-items:center;
+  animation:dc8-in .45s calc(var(--i,0) * 45ms) both cubic-bezier(.2,.8,.2,1)}
+.dc8-av-fb{font-size:16px;font-weight:800;color:var(--dc8-ink)}
+.dc8-av-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.dc8-av-more{background:var(--dc8-blue);color:#0b0b0d;font-size:13px;font-weight:800;width:auto;min-width:44px;padding:0 10px;border-radius:999px}
+[data-theme=light] .dc8-av-more{color:#fff}
+@keyframes dc8-in{from{opacity:0;transform:translateY(8px) scale(.8)}to{opacity:1;transform:none}}
+
+/* Beitreten-Knopf: klobige Pille mit 3D-Kante */
+.dc8-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 26px;border-radius:999px;
+  background:var(--dc8-btn);color:var(--dc8-btn-ink);font-weight:800;font-size:16px;text-decoration:none;
+  box-shadow:0 5px 0 var(--dc8-btn-edge);transition:transform .12s ease,box-shadow .12s ease;max-width:100%}
+.dc8-btn:hover{text-decoration:none;color:var(--dc8-btn-ink)}
+.dc8-btn:active{transform:translateY(3px);box-shadow:0 2px 0 var(--dc8-btn-edge)}
+.dc8-btn:focus-visible{outline:3px solid var(--dc8-blue);outline-offset:4px}
+.dc8-btn-ico,.dc8-btn-arr{display:inline-flex}
+
+/* Ersatz ohne Zahlen */
+.dc8-plain{display:flex;flex-direction:column;align-items:center;gap:16px}
+.dc8-ico-lg svg{width:44px;height:44px}
+.dc8-plain-txt p{margin:0}
+.dc8-plain-t{font-size:clamp(20px,3vw,26px);font-weight:800;letter-spacing:-.02em;color:var(--dc8-ink)}
+.dc8-plain-s{margin-top:6px!important;color:var(--dc8-mute);font-size:15px}
+
+/* Laden (Skeleton) */
+.dc8-sk{display:block;border-radius:14px;background:linear-gradient(90deg,var(--dc8-sk) 0%,var(--dc8-sk2) 50%,var(--dc8-sk) 100%);
+  background-size:200% 100%;animation:dc8-sk 1.3s linear infinite}
+.dc8-sk-num{width:clamp(120px,22vw,200px);height:clamp(44px,8vw,80px)}
+.dc8-sk-lbl{width:110px;height:14px;border-radius:7px}
+.dc8-sk-av{width:44px;height:44px;border-radius:50%;margin-left:-12px;border:3px solid var(--dc8-ring)}
+@keyframes dc8-sk{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* nur für Screenreader */
+.dc8-sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+@media (max-width:420px){
+  .dc8-avs{padding-left:10px}
+  .dc8-av{width:32px;height:32px;margin-left:-10px;border-width:2px}
+  .dc8-av-fb{font-size:13px}
+  .dc8-av-more{width:auto;min-width:32px;padding:0 8px;font-size:12px}
+  .dc8-sk-av{width:32px;height:32px;margin-left:-10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .dc8-dot::after,.dc8-sk,.dc8-av{animation:none}
+  .dc8-btn{transition:none}
+}
+
+
+/* =====================================================================
+   v8 Unterseiten – Knowunity-Stil mit AYVO-Farben (wird nach store.css geladen)
+   Gilt für: Store, Produkt, Warenkorb, Kasse, Danke-Seite, Über, Hilfe, Kontakt,
+   Rechtliches, Konto, Bestellstatus, leere Zustände, Suche, Toast, Cookie-Hinweis.
+   Baut auf der „Schicht v8“ in store.css auf (Knöpfe, Kopf, Footer) und
+   überschreibt sie nicht. Neue Werte heißen „--p8-…“.
+   Farben: nur Schwarz/Weiß/Grau und Ayvo-Blau als Akzent.
+   ===================================================================== */
+
+/* ---------- Grundwerte ---------- */
+:root{
+  --p8-panel:#f5f5f7;          /* Kartenfläche auf weißem Grund */
+  --p8-panel2:#ebebef;         /* Kante/zweite Ebene */
+  --p8-field:#ffffff;          /* Eingabefeld in einer Karte */
+  --p8-line:rgba(0,0,0,.1);
+  --p8-line2:rgba(0,0,0,.2);
+  --p8-acc:#0a5fd6;            /* Akzent für Text/Ringe (AA auf Weiß) */
+  --p8-acc-soft:rgba(10,95,214,.08);
+  --p8-blue:#5b9bff;           /* Sticker-Fläche */
+  --p8-blue-edge:#2f6fe4;
+  --p8-sel:#1d1d1f;            /* „ausgewählt“-Fläche (Pills) */
+  --p8-sel-ink:#ffffff;
+  --p8-r:28px; --p8-r-sm:20px;
+  --p8-ease:cubic-bezier(.22,1,.36,1);
+}
+[data-theme=dark]{
+  --p8-panel:#161617;
+  --p8-panel2:#232326;
+  --p8-field:#0b0b0c;
+  --p8-line:rgba(255,255,255,.1);
+  --p8-line2:rgba(255,255,255,.22);
+  --p8-acc:#5b9bff;
+  --p8-acc-soft:rgba(91,155,255,.12);
+  --p8-sel:#f5f5f7;
+  --p8-sel-ink:#0b0b0d;
+}
+
+/* =====================================================================
+   1 Seitenkopf: große fette Überschrift mit „Sticker“ darüber
+   ===================================================================== */
+main .page-head{padding-top:clamp(36px,5vw,64px);padding-bottom:clamp(20px,2.6vw,32px)}
+main .page-head h1.display,main .done h1.display{
+  background:none;-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:currentColor;
+  color:var(--ink);font-weight:800;letter-spacing:-.045em;line-height:.98;padding-bottom:.04em}
+main .page-head h1.display span{background:none;-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:currentColor;color:var(--mute)}
+main .page-head .lead{color:var(--mute);font-size:clamp(16px,1.4vw,19px);max-width:620px;margin-top:10px}
+main .page-head>.muted{color:var(--mute)}
+main .page-head .eyebrow{color:var(--p8-acc);font-weight:800;letter-spacing:.08em}
+/* Sticker: leicht gedrehtes blaues Quadrat mit dem Ayvo-Geist (nur Seiten mit Überschrift) */
+main .page-head:has(> h1){display:flex;flex-direction:column;align-items:flex-start}
+main .page-head:has(> h1)>.crumbs{order:-1}
+main .page-head:has(> h1)>*{max-width:100%}
+main .page-head:has(> h1)::before{
+  content:"";display:block;width:52px;height:52px;margin-bottom:20px;border-radius:16px;
+  background:var(--p8-blue) url("/assets/geist.svg") center/30px auto no-repeat;
+  transform:rotate(-7deg);box-shadow:0 4px 0 var(--p8-blue-edge)}
+/* Brotkrumen: kleine Pille */
+main .crumbs{gap:4px;align-items:center;margin-bottom:18px;font-size:13px;font-weight:600}
+main .crumbs a{padding:0 10px;border-radius:999px;background:var(--p8-panel);color:var(--ink2);text-decoration:none;min-height:28px}
+main .crumbs a:hover{background:var(--p8-panel2);color:var(--ink)}
+main .crumbs>span:not(:last-child){color:var(--mute)}
+main .crumbs>span:last-child{color:var(--mute);padding:0 4px}
+main a:focus-visible,main button:focus-visible,main summary:focus-visible{outline:3px solid var(--p8-acc);outline-offset:3px;border-radius:12px}
+
+/* =====================================================================
+   2 Store: Kategorie-Pills, Filter-Panel, Produkt-Karten
+   ===================================================================== */
+main .chips{gap:10px;margin-bottom:20px}
+main .chip{min-height:44px;padding:0 20px;border-radius:999px;border:0;background:var(--p8-panel);color:var(--ink);
+  font-size:15px;font-weight:700;letter-spacing:-.01em;transition:background-color .2s,color .2s,transform .12s var(--p8-ease)}
+main .chip:hover{background:var(--p8-panel2)}
+main .chip:active{transform:translateY(2px)}
+main .chip.on,main .chip[aria-pressed=true],[data-theme=dark] main .chip.on{background:var(--p8-sel);color:var(--p8-sel-ink);box-shadow:0 3px 0 var(--p8-line2)}
+
+/* Filter als rundes Panel */
+main .filters{background:var(--p8-panel);border-radius:var(--p8-r);padding:18px 20px 20px;gap:14px;margin-bottom:18px}
+main .filters .f label{font-size:12.5px;font-weight:700;color:var(--ink2);margin-bottom:6px;padding-left:4px}
+main .filters .in{min-height:48px;border-radius:999px;border:1px solid var(--p8-line);background:var(--p8-field);padding:0 18px;font-weight:500}
+main .filters select.in{appearance:none;-webkit-appearance:none;padding-right:40px;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);
+  background-position:calc(100% - 22px) 52%,calc(100% - 16px) 52%;background-size:6px 6px;background-repeat:no-repeat}
+main .filters .f-toggle{min-height:48px}
+main .count-row{padding:0 4px;margin-bottom:6px}
+main .count-row .muted{font-weight:600}
+
+/* Produkt-Karten: sehr rund, dicke Kante unten, beim Darüberfahren blau */
+main .grid{gap:clamp(16px,2vw,24px)}
+main .grid .card{border:0;border-radius:var(--p8-r);background:var(--p8-panel);box-shadow:0 6px 0 var(--p8-panel2);margin-bottom:6px;overflow:hidden;
+  transition:transform .25s var(--p8-ease),box-shadow .25s var(--p8-ease)}
+main .grid .card:hover,[data-theme=dark] main .grid .card:hover{transform:translateY(-4px);box-shadow:0 10px 0 var(--p8-blue)}
+main .grid .card:has(a:focus-visible){box-shadow:0 0 0 3px var(--p8-acc)}
+main .grid .card .img{margin:10px 10px 0;border-radius:calc(var(--p8-r) - 8px);overflow:hidden;background:var(--bg)}
+[data-theme=dark] main .grid .card .img{background:radial-gradient(70% 70% at 50% 55%,#10172a,#000 80%)}
+[data-theme=light] main .grid .card .img{background:radial-gradient(70% 70% at 50% 55%,#eef2fa,#fff 80%)}
+main .grid .card .body{padding:18px 22px 20px}
+main .grid .card h3{font-size:20px;font-weight:800;letter-spacing:-.025em}
+main .grid .card .short{color:var(--mute);font-size:14.5px}
+main .grid .card .swatches{gap:8px;margin-top:12px}
+main .grid .card .swatches span{width:18px;height:18px;box-shadow:inset 0 0 0 1px var(--p8-line2),0 0 0 2px var(--p8-panel)}
+main .grid .card .price{font-weight:800;font-size:17px;letter-spacing:-.01em}
+main .grid .card .avail{font-weight:600}
+main .card-cta,[data-theme=dark] main .card-cta{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px;
+  min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--bg);color:var(--ink);font-weight:800;font-size:14.5px}
+main .card-cta::after{content:"";width:8px;height:8px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);margin-right:4px;transition:transform .2s var(--p8-ease)}
+main .grid .card:hover .card-cta{background:var(--p8-sel);color:var(--p8-sel-ink)}
+main .grid .card:hover .card-cta::after{transform:translateX(3px) rotate(45deg)}
+main .sale-tag{border-radius:999px;font-weight:800}
+main .demo-note{border-radius:999px;border-style:solid;border-color:var(--p8-line);background:var(--p8-panel);padding:10px 18px;align-items:center}
+main .demo-note svg{margin-top:0}
+
+/* =====================================================================
+   3 Produktseite: Bühne, Konfigurator, Kauf-Box
+   ===================================================================== */
+main .pd{gap:clamp(28px,4vw,56px)}
+main .pd .stage{border-radius:32px}
+main .thumbs{gap:10px}
+main .thumbs button{width:80px;height:64px;border-radius:18px;border:2px solid transparent;background:var(--p8-panel);font-weight:800;color:var(--ink2)}
+main .thumbs button[aria-current=true]{border-color:var(--p8-acc)}
+main .gallery .seg{display:inline-flex;gap:4px;padding:5px;margin-top:14px;border-radius:999px;background:var(--p8-panel);border:0}
+main .gallery .seg button{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:none;color:var(--ink2);font-weight:700;font-size:14px;cursor:pointer}
+main .gallery .seg button:hover{color:var(--ink)}
+main .gallery .seg button[aria-pressed=true]{background:var(--p8-sel);color:var(--p8-sel-ink)}
+
+main .buy h1{font-weight:800;letter-spacing:-.04em}
+main .buy .short{color:var(--mute);font-weight:500}
+main .buy .price-line b{font-weight:900}
+main .buy .devnote{border-radius:16px}
+
+/* Gruppen: jede Gruppe als runde Fläche */
+main .buy .grp,main .buy .grp:first-of-type{border:0;margin-top:14px;padding:20px 20px 22px;border-radius:var(--p8-r);background:var(--p8-panel)}
+main .buy .grp:first-of-type{margin-top:24px}
+main .buy .grp legend{font-size:18px;font-weight:800;letter-spacing:-.02em}
+main .buy .grp legend span{font-size:12.5px;font-weight:700;color:var(--ink2);background:var(--bg);border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:2px}
+main .buy .grp .gdesc{color:var(--mute)}
+
+/* Farb-Swatches: groß, rund, klarer Ring bei „ausgewählt“ */
+main .sw-row{gap:14px;margin-top:16px}
+main .sw{width:52px;height:52px}
+main .sw i,[data-theme=dark] main .sw i{inset:6px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18),inset 0 -6px 10px rgba(0,0,0,.12);
+  transition:transform .2s var(--p8-ease)}
+[data-theme=dark] main .sw i{box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),inset 0 -6px 10px rgba(0,0,0,.25)}
+main .sw:hover i{transform:scale(1.06)}
+main .sw input:checked+i::after{display:none}
+main .sw input:checked+i,[data-theme=dark] main .sw input:checked+i{box-shadow:inset 0 0 0 1px var(--p8-line2),0 0 0 3px var(--p8-panel),0 0 0 6px var(--p8-acc)}
+main .sw input:focus-visible+i{outline:3px solid var(--p8-acc);outline-offset:8px}
+main .sw input:disabled+i{opacity:.35}
+main .sw-label{margin-top:12px;font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:8px;
+  min-height:32px;padding:0 14px;border-radius:999px;background:var(--bg)}
+
+/* Karten-Optionen als runde Kacheln */
+main .opts{gap:10px}
+main .opt,[data-theme=dark] main .opt{min-height:64px;padding:14px 18px;border-radius:var(--p8-r-sm);border:2px solid transparent;background:var(--bg);box-shadow:none;
+  transition:border-color .15s,background-color .15s,transform .12s var(--p8-ease)}
+main .opt:hover{border-color:var(--p8-line2)}
+main .opt:active{transform:scale(.99)}
+main .opt:has(input:checked){border-color:var(--p8-acc);background:var(--p8-acc-soft);box-shadow:none}
+main .opt:has(input:focus-visible){outline:3px solid var(--p8-acc);outline-offset:3px}
+main .opt b{font-weight:800}
+main .opt .p{font-weight:700;color:var(--ink2)}
+main .opt .ck{border-radius:8px;width:22px;height:22px;border:2px solid var(--p8-line2)}
+main .opt:has(input:checked) .ck{background:var(--p8-acc);border-color:var(--p8-acc)}
+main .opt:has(input:checked) .ck::after,[data-theme=dark] main .opt:has(input:checked) .ck::after{border-color:#fff}
+[data-theme=dark] main .opt:has(input:checked) .ck{background:#2f6fe4;border-color:#2f6fe4}
+/* Einzelauswahl: runder Punkt rechts, der sich füllt */
+main .opt:has(input[type=radio])::after{content:"";flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--p8-line2);box-sizing:border-box;order:3}
+main .opt:has(input[type=radio]:checked)::after{border:7px solid var(--p8-acc)}
+main .opt:has(input:disabled){opacity:.55}
+
+/* Zusammenfassung + Kaufen */
+main .buy .summary{border:0;border-radius:var(--p8-r);background:var(--p8-panel);padding:20px 22px}
+main .buy .summary tr.total td{font-weight:900;font-size:20px;border-top-color:var(--p8-line)}
+main .qty,[data-theme=dark] main .qty{border:0;background:var(--p8-panel);border-radius:999px;padding:3px}
+main .qty button{width:44px;height:44px;font-size:20px;font-weight:700;border-radius:999px}
+main .qty button:hover{background:var(--p8-panel2)}
+main .qty output{font-weight:800;min-width:30px}
+main .add-row{margin-top:20px;align-items:flex-start}
+main .add-row .qty{min-height:50px}
+main .buy-facts{border-top:0;margin-top:22px;border-radius:var(--p8-r);background:var(--p8-panel);padding:4px 20px}
+main .buy-facts li{border-bottom-color:var(--p8-line)}
+main .buy-facts li:last-child{border-bottom:0}
+main .buy-facts svg{stroke:var(--p8-acc)}
+main .share-row .btn{margin-bottom:3px}
+
+/* Beschreibung, Daten, Hinweise */
+main .details{gap:clamp(24px,3vw,40px)}
+main .details>div{background:var(--p8-panel);border-radius:var(--p8-r);padding:clamp(22px,3vw,36px)}
+main .details h2{font-size:24px;font-weight:800;letter-spacing:-.03em}
+main .specs td{border-bottom-color:var(--p8-line)}
+main .bullets li::before{background:var(--p8-acc)}
+main .pd-faq .title,main .section .title{background:none;-webkit-text-fill-color:currentColor;color:var(--ink);font-weight:800}
+
+/* Kaufleiste am Handy: runde Pille */
+main .buybar,[data-theme=dark] main .buybar,[data-theme=light] main .buybar{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:999px;border:1px solid var(--p8-line);background:var(--p8-panel);padding:8px 8px 8px 22px;box-shadow:0 12px 30px -12px rgba(0,0,0,.45)}
+main .buybar .btn{margin-bottom:5px}
+
+/* =====================================================================
+   4 FAQ (Hilfe, Produkt-Hinweise, Datenschutz-FAQ): Trennlinien, Pfeil rechts
+   ===================================================================== */
+main .page-head~.wrap .faq,main .pd-faq .faq{max-width:880px;margin:8px 0 0;border-top:0}
+main .page-head~.wrap .faq details,main .pd-faq .faq details{border-bottom:1px solid var(--p8-line);padding:0}
+main .page-head~.wrap .faq summary,main .pd-faq .faq summary{font-size:clamp(17px,1.5vw,20px);font-weight:800;letter-spacing:-.02em;padding:22px 60px 22px 4px;min-height:44px}
+main .page-head~.wrap .faq summary::after,main .pd-faq .faq summary::after{
+  content:"";position:absolute;right:6px;top:50%;width:40px;height:40px;margin-top:-20px;border-radius:999px;
+  background:var(--p8-panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888890' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center/18px no-repeat;
+  transition:transform .25s var(--p8-ease),background-color .2s}
+main .page-head~.wrap .faq summary:hover::after,main .pd-faq .faq summary:hover::after{background-color:var(--p8-panel2)}
+main .page-head~.wrap .faq details[open] summary::after,main .pd-faq .faq details[open] summary::after{transform:rotate(90deg)}
+main .page-head~.wrap .faq details p,main .pd-faq .faq details p{padding:0 60px 22px 4px;color:var(--ink2);max-width:72ch}
+main .page-head~.wrap .title{background:none;-webkit-text-fill-color:currentColor;color:var(--ink);font-weight:800}
+
+/* =====================================================================
+   5 Warenkorb
+   ===================================================================== */
+main .cart{gap:clamp(20px,3vw,40px)}
+main .cart .line{border:0;border-radius:var(--p8-r);background:var(--p8-panel);padding:16px 20px 16px 16px;margin-bottom:12px;grid-template-columns:132px 1fr auto;align-items:center}
+main .cart .line .thumb{border:0;border-radius:20px;background:var(--bg)}
+main .cart .line h3{font-size:19px;font-weight:800;letter-spacing:-.02em}
+main .cart .line .right b{font-size:18px;font-weight:900}
+main .cart .line .qty{background:var(--bg)}
+main .cart .line .link-btn{color:var(--ink2);font-weight:600;min-height:32px}
+
+/* Zusammenfassungs-Boxen (Warenkorb, Kasse, Bestellung) */
+main .box,[data-theme=dark] main .box{border:0;border-radius:var(--p8-r);background:var(--p8-panel);padding:24px;top:84px}
+main .box h2{font-size:22px;font-weight:800;letter-spacing:-.03em}
+main .sumrow{font-size:15px}
+main .sumrow.total{border-top-color:var(--p8-line);font-weight:900;font-size:20px;letter-spacing:-.02em}
+main .ship-meter .track{height:10px;border-radius:999px;background:var(--bg)}
+main .ship-meter .track i{border-radius:999px;background:var(--p8-blue)}
+main .box .btn{width:100%}
+main .upsell{border:0;border-radius:var(--p8-r-sm);background:var(--bg)}
+main .upsell h3{font-weight:800}
+
+/* =====================================================================
+   6 Kasse: Schritte als runde Karten, Nummer als Sticker
+   ===================================================================== */
+main .co fieldset,[data-theme=dark] main .co fieldset{border:0;border-radius:var(--p8-r);background:var(--p8-panel);padding:clamp(20px,2.6vw,30px);margin-bottom:16px}
+main .co legend{font-size:20px;font-weight:800;letter-spacing:-.02em}
+main .co .step,[data-theme=dark] main .co .step{width:34px;height:34px;border-radius:11px;background:var(--p8-blue);color:#0b0b0d;font-size:15px;font-weight:900;margin-right:12px;transform:rotate(-6deg);box-shadow:0 3px 0 var(--p8-blue-edge)}
+main .form{gap:16px}
+main .form label,main .fl{font-size:13px;font-weight:700;color:var(--ink2);padding-left:4px}
+main .co .in,main #contact .in,main .panel-ish .in,main .codes .in{min-height:50px;border-radius:16px;border:1px solid var(--p8-line);background:var(--p8-field);padding:0 16px}
+main .co textarea.in,main #contact textarea.in{padding:14px 16px;min-height:120px}
+main .co .in:focus,main #contact .in:focus,main .panel-ish .in:focus,main .codes .in:focus{border-color:var(--p8-acc);box-shadow:0 0 0 4px var(--p8-acc-soft);outline:0}
+main .co .in.err{border-color:var(--bad)}
+main .radio-card,[data-theme=dark] main .radio-card{min-height:56px;border:2px solid transparent;border-radius:var(--p8-r-sm);background:var(--p8-field);padding:14px 18px;font-weight:600}
+main .radio-card:has(input:checked){border-color:var(--p8-acc);background:var(--p8-acc-soft);box-shadow:none}
+main .radio-card input,main .check input,main .gift input{accent-color:var(--p8-blue-edge)}
+main .radio-card.is-static{border-color:var(--p8-line)}
+main .check{min-height:44px;align-items:center}
+main .check input{width:20px;height:20px;margin-top:0;flex:none}
+main .gift{border-radius:var(--p8-r-sm);background:var(--p8-field);padding:12px 16px;margin-top:14px}
+main .gift .ck{display:flex;gap:10px;align-items:center;min-height:44px}
+main .co .info{border:0;border-radius:var(--p8-r-sm);background:var(--p8-field)}
+main .codes details{border:0;border-radius:var(--p8-r-sm);background:var(--bg);padding:0 16px}
+main .codes summary{min-height:48px;display:flex;align-items:center;font-weight:700}
+main .codes details[open]{padding-bottom:14px}
+main .co #submit{width:100%;margin-top:16px}
+main .co-line{padding:12px 0;border-bottom:1px solid var(--p8-line)}
+main .co-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+main .co-edit .qty{background:var(--bg)}
+
+/* Hinweis-Kästen: rund und ruhig */
+main .warnbox,main .placeholder,main .devnote{border-radius:18px}
+main .warnbox:empty{display:none}
+
+/* =====================================================================
+   7 Danke-/Bestellseite
+   ===================================================================== */
+main .done .check-icon,[data-theme=dark] main .done .check-icon{width:84px;height:84px;border:0;border-radius:24px;background:var(--p8-blue);transform:rotate(-7deg);box-shadow:0 5px 0 var(--p8-blue-edge)}
+main .done .check-icon svg{stroke:#0b0b0d;width:40px;height:40px}
+main .done .check-icon.wait{background:var(--p8-panel2);box-shadow:0 5px 0 var(--p8-line2)}
+main .done .check-icon.wait svg{stroke:var(--ink)}
+main .done .box{position:static}
+main .done .di,main .paybox,main .bankbox,main .gc-box,main .ret-box{border:0;border-radius:var(--p8-r);background:var(--p8-panel)}
+/* Schritt-Punkte: die alte Seiten-Regel .done (Danke-Seite) traf auch li.done – hier zurückgesetzt */
+main .o-steps li.done{max-width:none;margin:0;padding:0;text-align:center}
+main .o-steps li span{font-weight:600}
+@media (max-width:520px){
+  main .o-steps li:not(.now) span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  main .o-steps li.now span{white-space:nowrap}
+}
+main .o-steps li.done i,main .o-steps li.now i{border-color:var(--p8-blue-edge);background:var(--p8-blue)}
+main .o-steps li.done::before,main .o-steps li.now::before{background:var(--p8-blue)}
+main .o-steps li.now i{box-shadow:0 0 0 5px var(--p8-acc-soft)}
+main .gc-card{background:linear-gradient(135deg,#2f6fe4,#0b1730);border-radius:20px}
+
+/* =====================================================================
+   8 Über, Kontakt, Rechtliches, Konto, Bestellstatus
+   ===================================================================== */
+main .split .media{border-radius:32px;overflow:hidden;background:var(--p8-panel);border:0}
+main .prose h2{font-size:clamp(22px,2vw,26px);font-weight:800;letter-spacing:-.03em;margin:30px 0 10px}
+main .prose .lead{font-size:clamp(18px,1.6vw,21px);color:var(--ink);font-weight:500}
+main .prose p{color:var(--ink2)}
+/* Rechtliches: Text als ruhige Karte */
+main .page-head+.wrap.prose{position:relative;isolation:isolate;max-width:var(--container,1200px);
+  padding:clamp(22px,3.4vw,44px) calc(var(--gutter,24px) + clamp(20px,3.4vw,44px));margin-bottom:clamp(48px,6vw,96px)}
+main .page-head+.wrap.prose::before{content:"";position:absolute;inset:0 var(--gutter,24px);z-index:-1;background:var(--p8-panel);border-radius:var(--p8-r)}
+main .page-head+.wrap.prose>*{max-width:760px}
+main .page-head+.wrap.prose>:first-child{margin-top:0}
+/* Kontakt */
+main #contact.box{position:static}
+main #contact .btn{width:100%;margin-top:8px}
+main .placeholder{border-style:dashed}
+/* Konto, Bestellstatus, Garantie */
+main .panel-ish,[data-theme=dark] main .panel-ish{border:0;border-radius:var(--p8-r);background:var(--p8-panel);padding:clamp(20px,2.6vw,30px);display:flex;flex-direction:column;gap:6px}
+main .panel-ish h2{font-size:22px;font-weight:800;letter-spacing:-.03em}
+main .panel-ish .fl{margin-top:8px}
+main .panel-ish .btn{margin-top:10px}
+main .acc-grid{gap:16px}
+main .acc-orders li a{border:0;border-radius:var(--p8-r-sm);background:var(--bg);min-height:56px}
+main .addr-ed{border:0;border-radius:var(--p8-r-sm);background:var(--bg)}
+main .pill-s{font-weight:700}
+main .chip-ck{min-height:44px;padding:0 18px;border:0;background:var(--p8-panel);font-weight:700}
+main .chip-ck:has(input:checked){background:var(--p8-acc-soft);box-shadow:inset 0 0 0 2px var(--p8-acc)}
+main .chip-ck input{accent-color:var(--p8-blue-edge)}
+main .compat-res li{border:0;border-radius:var(--p8-r-sm);background:var(--p8-panel)}
+main .review-card{border:0;border-radius:var(--p8-r-sm);background:var(--p8-panel)}
+
+/* =====================================================================
+   9 Leere Zustände + Fehlerseite (im Shop)
+   ===================================================================== */
+main .empty{padding:clamp(56px,8vw,110px) 20px}
+main .empty h1,main .empty h2{color:var(--ink);font-weight:800;letter-spacing:-.04em}
+main .empty h1{font-size:clamp(30px,4vw,48px);line-height:1.02;max-width:760px;margin-left:auto;margin-right:auto}
+main .empty>p{color:var(--mute);font-size:17px;max-width:560px;margin-left:auto;margin-right:auto}
+main .empty .row{gap:12px;flex-wrap:wrap}
+main .empty-ic,[data-theme=dark] main .empty-ic{width:84px;height:84px;border:0;border-radius:24px;background:var(--p8-blue);transform:rotate(-7deg);box-shadow:0 5px 0 var(--p8-blue-edge);margin-bottom:26px}
+main .empty-ic svg{stroke:#0b0b0d;width:36px;height:36px;stroke-width:1.9}
+/* Leere Seite ohne eigenes Icon (z. B. „Seite nicht gefunden“): Geist-Sticker */
+main .wrap.empty:not(:has(.empty-ic))::before{content:"";display:block;width:84px;height:84px;margin:0 auto 26px;border-radius:24px;
+  background:var(--p8-blue) url("/assets/geist.svg") center/48px auto no-repeat;transform:rotate(-7deg);box-shadow:0 5px 0 var(--p8-blue-edge)}
+main .grid .empty{grid-column:1/-1;background:var(--p8-panel);border-radius:var(--p8-r)}
+main .grid .empty::before{display:none}
+
+/* =====================================================================
+   10 Suche, Toast, Cookie-Hinweis
+   ===================================================================== */
+.search,[data-theme=dark] .search{background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding-top:clamp(80px,12vh,130px)}
+.search-in{max-width:760px}
+.search input#searchInput{min-height:64px;padding:0 26px 0 58px;border:0;border-radius:999px;background:var(--p8-panel);font-size:clamp(20px,2.4vw,26px);font-weight:700;letter-spacing:-.02em;color:var(--ink);
+  box-shadow:0 5px 0 var(--p8-panel2);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888890' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:22px 50%;background-size:24px}
+.search input#searchInput:focus{box-shadow:0 5px 0 var(--p8-panel2),0 0 0 3px var(--p8-acc)}
+.search input#searchInput::placeholder{color:var(--mute);font-weight:600}
+.search-results{gap:10px;margin-top:22px}
+.search .sr-item{padding:10px;border-radius:24px;background:var(--p8-panel);min-height:44px}
+.search .sr-item:hover,.search .sr-item:focus{background:var(--p8-panel2)}
+.search .sr-item:focus-visible{outline:3px solid var(--p8-acc);outline-offset:2px}
+.search .sr-item img,.search .sr-item .img-ph{width:96px;height:72px;min-height:0;border-radius:18px;background:var(--bg);flex:none}
+.search .sr-item b{font-weight:800;font-size:17px}
+
+.toast,[data-theme=dark] .toast{border-radius:999px;padding:14px 24px;background:var(--p8-sel);color:var(--p8-sel-ink);font-weight:700;box-shadow:0 5px 0 var(--p8-line2),0 18px 40px -16px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}
+.toast a,[data-theme=dark] .toast a{color:inherit;font-weight:800;text-underline-offset:.2em}
+
+.cookie-box,[data-theme=dark] .cookie-box{border-radius:var(--p8-r);border:1px solid var(--p8-line);background:var(--p8-panel);color:var(--ink2);padding:20px 22px;box-shadow:0 6px 0 var(--p8-panel2),0 24px 50px -20px rgba(0,0,0,.5)}
+.cookie-box p b{color:var(--ink);font-weight:800}
+.cookie-box a{color:var(--p8-acc)}
+.cookie-box .row{gap:10px}
+
+/* =====================================================================
+   11 Handy und Tablet
+   ===================================================================== */
+@media (max-width:1000px){
+  main .box{position:static}
+}
+@media (max-width:760px){
+  main .filters{padding:14px;border-radius:24px}
+  main .filters.f-open{grid-template-columns:1fr 1fr}
+  main .filters.f-open .f-search{grid-column:1/-1}
+  main .chips{flex-wrap:nowrap;overflow-x:auto;margin-left:calc(var(--gutter,20px) * -1);margin-right:calc(var(--gutter,20px) * -1);padding:2px var(--gutter,20px) 6px;scrollbar-width:none}
+  main .chips::-webkit-scrollbar{display:none}
+  main .chip{flex:none}
+}
+@media (max-width:640px){
+  main .page-head:has(> h1)::before{width:44px;height:44px;border-radius:14px;background-size:26px auto;margin-bottom:16px}
+  main .cart .line{grid-template-columns:88px 1fr;padding:12px;gap:12px 14px;align-items:start}
+  main .cart .line .thumb{border-radius:16px}
+  main .cart .line .right{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  main .buy .grp{padding:18px 16px 20px}
+  main .sw-row{gap:10px}
+  main .opt{padding:12px 14px}
+  main .details>div{padding:22px 20px}
+  main .page-head~.wrap .faq summary,main .pd-faq .faq summary{padding-right:54px}
+  main .page-head~.wrap .faq details p,main .pd-faq .faq details p{padding-right:4px}
+  main .co fieldset{padding:18px 16px}
+  main .form{grid-template-columns:1fr}
+  .search{padding-left:14px;padding-right:14px}
+  .search input#searchInput{min-height:56px;font-size:19px;padding-left:52px;background-position:18px 50%}
+  .search .sr-item img,.search .sr-item .img-ph{width:76px;height:58px;border-radius:14px}
+  .toast{left:12px;right:12px;transform:translate(0,20px);justify-content:space-between}
+  .toast.show{transform:none}
+  .cookie-box{border-radius:24px;padding:16px 18px}
+}
+
+@media (max-width:640px){main .wrap.done{padding-top:48px}}
+/* Touch: auch Brotkrumen und Fragen-Zeilen mind. 44 px */
+@media (pointer:coarse),(max-width:760px){
+  main .crumbs a{min-height:44px;padding:0 14px}
+  main .crumbs{margin-bottom:12px}
+}
+
+/* Bewegung reduzieren: kein Hüpfen/Drehen */
+@media (prefers-reduced-motion:reduce){
+  main .grid .card,main .chip,main .opt,main .sw i,main .card-cta::after,main .page-head~.wrap .faq summary::after,main .pd-faq .faq summary::after{transition:none}
+  main .grid .card:hover{transform:none}
+}
+
+/* v8: Geist statt zwei Striche bei „Frag Ayvo“ und Wartungsseite */
+.ask-geist{width:20px;height:18px;flex:none;display:block}
+.ask-geist .g-b{fill:currentColor}.ask-geist .g-e{fill:var(--bg,#000)}
+.maint-geist{width:120px;height:108px;display:block;margin:0 auto 24px}
+.maint-geist .g-b{fill:var(--ink)}.maint-geist .g-e{fill:var(--bg)}
+
+/* v8 QA-Runde: Tipp-Flächen am Handy, Kontrast */
+@media (max-width:760px){
+  .v8-foot-panel .foot-cols a{min-height:44px;display:flex;align-items:center;padding:0}
+  .nav-in > a.brand{min-height:44px;display:inline-flex;align-items:center}
+  .a11y-row .link-btn{min-height:44px}
+  #cookieOk,#cookieMin{min-height:44px}
+  .d-scenes button{min-height:44px}
+}
+.d-foot{color:rgba(255,255,255,.6)}
+[data-theme=light] .k8 .k8-steps .nv-step small{color:var(--ink2)}
+.sale-tag{background:#c9353a}

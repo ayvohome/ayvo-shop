@@ -44,7 +44,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.emailjs.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.mollie.com",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.emailjs.com https://discord.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.mollie.com",
       ...extra,
     };
   }
@@ -92,7 +92,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   function publicSettings() {
     const s = db.data.settings;
     Pay.setMollieApi(mollieOn());
-    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: Object.fromEntries(Object.entries(s.legal || {}).map(([k, t]) => [k, Legal.fillLegal(t, (s.shop || {}).company, ((s.shop || {}).seo || {}).siteUrl || baseUrl)])), home: publicHome(), launch: s.launch || { date: null, label: '' }, delivery: deliveryCfg(), mailOn: !!mailer, emailjs: emailjsCfg(), community: { discordUrl: (s.community || {}).discordUrl || '', reviews: ((s.community || {}).reviews || []) }, ...extras.publicExtras() };
+    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: Object.fromEntries(Object.entries(s.legal || {}).map(([k, t]) => [k, Legal.fillLegal(t, (s.shop || {}).company, ((s.shop || {}).seo || {}).siteUrl || baseUrl)])), home: publicHome(), launch: s.launch || { date: null, label: '' }, delivery: deliveryCfg(), mailOn: !!mailer, emailjs: emailjsCfg(), community: { discordUrl: (s.community || {}).discordUrl || '', discordServerId: (s.community || {}).discordServerId || '', reviews: ((s.community || {}).reviews || []) }, ...extras.publicExtras() };
   }
   const HOME_SLOTS = ['hero', 'system', 'lifestyle'];
   const HOME_NAMES = { hero: 'Startseite: Titelbild', system: 'Startseite: Das AYVO System', lifestyle: 'Startseite: Lifestyle-Bild' };
@@ -698,6 +698,8 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         // Community: Discord-Link + echte Kundenstimmen (nur was das Team selbst einträgt)
         community: {
           discordUrl: /^https:\/\/(discord\.gg|discord\.com)\//.test(String(b.community?.discordUrl || '')) ? String(b.community.discordUrl).slice(0, 200) : '',
+          // v8: Server-ID für die Live-Mitgliederzahl (Discord-Widget muss im Server eingeschaltet sein)
+          discordServerId: /^\d{17,20}$/.test(String(b.community?.discordServerId || '').trim()) ? String(b.community.discordServerId).trim() : '',
           reviews: V.arr(b.community?.reviews || [], 30, 'Kundenstimmen').map(r => ({ name: V.str(r.name, 60, { required: true, name: 'Name' }), text: V.str(r.text, 400, { required: true, name: 'Text' }), stars: Math.max(1, Math.min(5, Math.round(Number(r.stars) || 5))) })),
         },
       };
