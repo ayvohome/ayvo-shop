@@ -13,15 +13,25 @@ const Pricing = require('./pricing');
 const auth = require('./auth');
 const V = require('./validate');
 const Pay = require('./payments');
+const Extras = require('./extras');
+const Legal = require('./legal');
+const { createMollie } = require('./mollie');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary' };
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const MAX_UPLOAD = 8 * 1024 * 1024;
-const SITE_PAGES = /^\/($|store(\/[\w-]+)?$|produkt\/[\w-]+$|warenkorb$|kasse$|bestellung\/[\w-]+$|ueber-ayvo$|hilfe$|kontakt$|suche$|rechtliches\/[\w-]+$)/;
+const SITE_PAGES = /^\/($|store(\/[\w-]+)?$|produkt\/[\w-]+$|warenkorb$|kasse$|bestellung\/[\w-]+$|ueber-ayvo$|hilfe$|kontakt$|suche$|rechtliches\/[\w-]+$|konto$|bestellstatus$|garantie$|kompatibel$|datenschutz-faq$|en(\/.*)?$)/;
 
-function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log }) {
+function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, mailer = null, mollie = undefined, demo = false }) {
   const secureCookie = baseUrl.startsWith('https');
+  // Version 6: Datenformat erweitern (Rabatte, Gutscheine, Konten …) – schadet nie, wenn schon da
+  Extras.migrate(db.data);
+  // Mollie: 'client' = Netlify-Funktion übernimmt (Browser-Version); sonst Schlüssel aus .env oder Team-Panel (nur Server)
+  const mollieProvider = () => (mollie === 'client' ? null : mollie || createMollie((db.data.paymentSecrets.mollie || {}).apiKey));
+  const mollieOn = () => mollie === 'client' || !!mollieProvider();
+  Pay.setMollieApi(mollieOn());
+  const extras = Extras.createExtras({ db, baseUrl, log, get mollie() { return mollieProvider(); } });
   const loginLimiter = auth.createLimiter({ max: 5, windowMs: 15 * 60e3 });
   const globalLoginLimiter = auth.createLimiter({ max: 30, windowMs: 15 * 60e3 });
   const orderLimiter = auth.createLimiter({ max: 10, windowMs: 60 * 60e3 });
@@ -34,7 +44,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.emailjs.com https://discord.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.mollie.com",
       ...extra,
     };
   }
@@ -51,9 +61,9 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
       req.on('error', reject);
     });
   }
-  async function readJson(req) {
+  async function readJson(req, limit) {
     if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new V.BadRequest('JSON erwartet.', 415);
-    const buf = await readBody(req);
+    const buf = await readBody(req, limit);
     try { return buf.length ? JSON.parse(buf.toString('utf8')) : {}; } catch { throw new V.BadRequest('Ungültiges JSON.'); }
   }
   const cookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
@@ -71,14 +81,18 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
       inStock: p.stock == null ? null : p.stock > 0, lowStock: p.stock != null && p.stock > 0 && p.stock <= 5,
       images: p.images.map(im => ({ url: mediaUrl(im.mediaId), alt: im.alt || p.name })).filter(i => i.url),
       features: p.features, specs: p.specs, inBox: p.inBox, faq: p.faq, related: p.related, groups: p.groups, visual: p.visual,
-      seoTitle: p.seoTitle, seoDescription: p.seoDescription, devData: p.devData,
+      seoTitle: p.seoTitle, seoDescription: p.seoDescription, devData: p.devData, video: p.video || '', giftCard: !!p.giftCard, en: p.en || null,
     };
   }
   const isBuyable = p => p.status === 'published' && p.availability !== 'out_of_stock' && p.availability !== 'coming_soon' && (p.stock == null || p.stock > 0);
   const publishedProducts = () => db.data.products.filter(p => p.status === 'published');
+  // EmailJS: Service-ID, Template-ID und Public Key sind laut EmailJS zum Veröffentlichen gedacht (kein Geheimnis)
+  const emailjsCfg = () => { const e = db.data.settings.emailjs || {}; return e.serviceId && e.templateId && e.publicKey ? { serviceId: e.serviceId, templateId: e.templateId, publicKey: e.publicKey } : null; };
+  const deliveryCfg = () => ({ minDays: 3, maxDays: 7, note: '', ...(db.data.settings.delivery || {}) });
   function publicSettings() {
     const s = db.data.settings;
-    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: s.legal, home: publicHome() };
+    Pay.setMollieApi(mollieOn());
+    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: Object.fromEntries(Object.entries(s.legal || {}).map(([k, t]) => [k, Legal.fillLegal(t, (s.shop || {}).company, ((s.shop || {}).seo || {}).siteUrl || baseUrl)])), home: publicHome(), launch: s.launch || { date: null, label: '' }, delivery: deliveryCfg(), mailOn: !!mailer, emailjs: emailjsCfg(), community: { discordUrl: (s.community || {}).discordUrl || '', discordServerId: (s.community || {}).discordServerId || '', reviews: ((s.community || {}).reviews || []) }, ...extras.publicExtras() };
   }
   const HOME_SLOTS = ['hero', 'system', 'lifestyle'];
   const HOME_NAMES = { hero: 'Startseite: Titelbild', system: 'Startseite: Das AYVO System', lifestyle: 'Startseite: Lifestyle-Bild' };
@@ -119,25 +133,40 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
   }
   function notFound(res) {
     res.writeHead(404, headers({ 'Content-Type': 'text/html; charset=utf-8' }));
-    res.end('<!doctype html><meta charset="utf-8"><title>Nicht gefunden – AYVO</title><body style="font-family:system-ui;padding:60px;text-align:center"><h1>Seite nicht gefunden</h1><p><a href="/">Zurück zu AYVO</a></p>');
+    res.end('<!doctype html><meta charset="utf-8"><title>Nicht gefunden – AYVO</title><link rel="stylesheet" href="/assets/store.css"><body class="page-404"><h1>Seite nicht gefunden</h1><p><a href="/">Zurück zu AYVO</a></p>');
   }
   const escHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   /* Seitentitel und Beschreibung für Suchmaschinen und Link-Vorschauen */
   function seoFor(pathname) {
     let title = 'AYVO – Dein Zuhause. Auf einen Blick.';
+    let noindex = false;
     let desc = 'AYVO ist das Smart-Home-System mit zentralem Bildschirm. Entdecke das AYVO Smart-Home-Display und passendes Zubehör.';
     const m = pathname.match(/^\/produkt\/([\w-]+)/);
     if (m) {
       const p = publishedProducts().find(x => x.slug === m[1]);
       if (p) { title = (p.seoTitle || p.name) + ' – AYVO'; desc = p.seoDescription || p.short || desc; }
-    } else if (pathname.startsWith('/store')) title = 'Store – AYVO';
-    else if (pathname === '/warenkorb') title = 'Warenkorb – AYVO';
-    else if (pathname === '/kasse') title = 'Kasse – AYVO';
-    else if (pathname === '/ueber-ayvo') title = 'Über AYVO';
-    else if (pathname === '/hilfe') title = 'Hilfe & FAQ – AYVO';
-    else if (pathname === '/kontakt') title = 'Kontakt – AYVO';
+    } else {
+      // Eigene Titel + Beschreibungen je Seite (SEO: keine doppelten Beschreibungen)
+      const PAGES = {
+        '/store': ['Store – AYVO', 'Alle Produkte von AYVO: Smart-Home-Display, Wandhalterung, Standfuß, Sets und Gutscheinkarte.'],
+        '/warenkorb': ['Warenkorb – AYVO', 'Dein Warenkorb bei AYVO.', true],
+        '/kasse': ['Kasse – AYVO', 'Bestellung oder Anfrage bei AYVO abschließen.', true],
+        '/konto': ['Mein Konto – AYVO', 'Bestellungen und Adressen in deinem AYVO-Konto.', true],
+        '/bestellstatus': ['Bestellstatus – AYVO', 'Den Stand deiner AYVO-Bestellung mit Bestellnummer und E-Mail ansehen.', true],
+        '/ueber-ayvo': ['Über AYVO', 'Wer hinter AYVO steht und warum wir ein ruhiges Smart-Home-Display bauen.'],
+        '/hilfe': ['Hilfe & FAQ – AYVO', 'Antworten zu Lieferung, Montage, Zahlung, Versand und unterstützten Geräten.'],
+        '/kontakt': ['Kontakt – AYVO', 'Schreib dem AYVO-Team eine Nachricht.'],
+        '/kompatibel': ['Passt AYVO zu mir? – AYVO', 'Prüfe, welche Geräte du zu Hause hast und was davon bestätigt ist.'],
+        '/garantie': ['Garantie registrieren – AYVO', 'Registriere die Garantie für dein AYVO-Gerät.'],
+        '/datenschutz-faq': ['Datenschutz-FAQ – AYVO', 'Die wichtigsten Fragen zu Daten und Privatsphäre bei AYVO.'],
+      };
+      const key = Object.keys(PAGES).find(k => pathname === k || (k === '/store' && pathname.startsWith('/store')));
+      if (key) { [title, desc] = PAGES[key]; noindex = !!PAGES[key][2]; }
+      else if (pathname.startsWith('/rechtliches/')) { const n = { impressum: 'Impressum', datenschutz: 'Datenschutzerklärung', agb: 'AGB', widerruf: 'Widerrufsbelehrung', versand: 'Versand', zahlung: 'Zahlung' }[pathname.slice(13)]; if (n) { title = n + ' – AYVO'; desc = n + ' von AYVO.'; } }
+      else if (pathname.startsWith('/bestellung/')) noindex = true;
+    }
     return html => html.replace('<title>AYVO</title>', `<title>${escHtml(title)}</title>`)
-      .replace('<!--SEO-->', `<meta name="description" content="${escHtml(desc)}">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:type" content="website">\n<meta property="og:site_name" content="AYVO">`);
+      .replace('<!--SEO-->', `${noindex ? '<meta name="robots" content="noindex">\n' : ''}<meta name="description" content="${escHtml(desc)}">\n<meta property="og:title" content="${escHtml(title)}">\n<meta property="og:description" content="${escHtml(desc)}">\n<meta property="og:type" content="website">\n<meta property="og:site_name" content="AYVO">\n<meta property="og:image" content="${escHtml((db.data.settings.shop.seo.siteUrl || baseUrl).replace(/\/+$/, ''))}/assets/og.png">\n<meta name="twitter:card" content="summary_large_image">`);
   }
 
   /* ---------------- Team-Absicherung ---------------- */
@@ -188,8 +217,20 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
         const o = db.data.orders.find(x => x.number === m[1]);
         const t = url.searchParams.get('t') || '';
         if (!o || !o.viewToken || t.length !== o.viewToken.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(o.viewToken))) return fail(res, 404, 'Bestellung nicht gefunden.');
-        return json(res, 200, { number: o.number, createdAt: o.createdAt, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, paymentStatus: o.paymentStatus, status: o.status, firstName: o.customer.firstName, type: o.type || 'anfrage', paymentMethod: o.paymentMethod || 'anfrage', paymentLabel: o.paymentLabel || 'Unverbindliche Anfrage', bank: o.bank || null });
+        const ex = await extras.orderView(o); const o2 = db.data.orders.find(x => x.id === o.id) || o;
+        return json(res, 200, { number: o2.number, createdAt: o2.createdAt, items: o2.items, subtotal: o2.subtotal, shipping: o2.shipping, total: o2.total, paymentStatus: o2.paymentStatus, firstName: o2.customer.firstName, type: o2.type || 'anfrage', paymentLabel: o2.paymentLabel || 'Unverbindliche Anfrage', bank: o2.bank || null, delivery: o2.delivery || null, gift: o2.gift || null, mail: o2.mail || 'aus', email: o2.customer.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2'), ...ex, paymentMethod: o2.paymentMethod || 'anfrage' });
       }
+      if ((m = p.match(/^\/api\/orders\/([\w-]+)\/mail$/)) && M === 'POST') {
+        // Der Browser meldet, ob die EmailJS-Bestätigung rausging (nur mit Abruf-Token, nur einmal)
+        const b = await readJson(req);
+        const o = db.data.orders.find(x => x.number === m[1]);
+        const t = String(b.t || '');
+        if (!o || !o.viewToken || t.length !== o.viewToken.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(o.viewToken))) return fail(res, 404, 'Bestellung nicht gefunden.');
+        const state = b.state === 'gesendet' ? 'gesendet' : 'fehler';
+        if (!o.mail || o.mail === 'aus') db.tx(d => { const x = d.orders.find(y => y.id === o.id); x.mail = state; x.history.push({ at: now(), by: 'System', change: state === 'gesendet' ? 'Bestätigung per E-Mail gesendet (EmailJS)' : 'Bestätigungs-E-Mail (EmailJS) fehlgeschlagen' }); });
+        return json(res, 200, { ok: true });
+      }
+      if (p.startsWith('/api/') && await extras.publicRoutes({ p, M, req, res, url, json, fail, readJson, readBody, ip: ip(req), cookies: cookies(req), quoteCart, secure: secureCookie })) return;
       if (p === '/api/contact' && M === 'POST') {
         if (contactLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.');
         const b = await readJson(req);
@@ -205,14 +246,16 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
         const key = ip(req);
         if (loginLimiter.blocked(key) || globalLoginLimiter.blocked('all')) return fail(res, 429, `Zu viele Fehlversuche. Bitte in ${Math.ceil(loginLimiter.retryAfter(key) / 60) || 15} Minuten erneut versuchen.`, { 'Retry-After': String(loginLimiter.retryAfter(key) || 900) });
         const b = await readJson(req);
-        const user = db.data.users[0];
-        if (!user) return fail(res, 503, 'Der Team-Zugang ist noch nicht eingerichtet. Siehe README: INITIAL_TEAM_PASSWORD.');
-        const ok = auth.verifyPassword(String(b.password || ''), user.passwordHash);
+        // Version 6: mehrere Mitarbeiter. Ohne Benutzernamen = Inhaber-Zugang (wie bisher)
+        const uname = String(b.username || '').trim().toLowerCase();
+        const user = uname ? db.data.users.find(u => u.username === uname) : (db.data.users.find(u => u.role === 'owner') || db.data.users[0]);
+        if (!db.data.users.length) return fail(res, 503, 'Der Team-Zugang ist noch nicht eingerichtet. Siehe README: INITIAL_TEAM_PASSWORD.');
+        const ok = !!user && auth.verifyPassword(String(b.password || ''), user.passwordHash);
         if (!ok) {
           loginLimiter.hit(key); globalLoginLimiter.hit('all');
           db.tx(d => audit(d, 'unbekannt', 'login.fehlgeschlagen', `IP ${key}`));
           await new Promise(r => setTimeout(r, 400));
-          return fail(res, 401, 'Das Passwort ist falsch.');
+          return fail(res, 401, uname ? 'Benutzername oder Passwort ist falsch.' : 'Das Passwort ist falsch.');
         }
         loginLimiter.reset(key);
         const { token, csrf } = auth.createSession(db, user.id);
@@ -227,7 +270,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
       if (p === '/api/team/me' && M === 'GET') {
         const s = auth.getSession(db, cookies(req).ayvo_team);
         if (!s) return json(res, 200, { loggedIn: false, setupDone: db.data.users.length > 0 });
-        return json(res, 200, { loggedIn: true, csrf: s.session.csrf, mustChangePassword: s.user.mustChangePassword, username: s.user.username, role: s.user.role });
+        return json(res, 200, { loggedIn: true, csrf: s.session.csrf, mustChangePassword: s.user.mustChangePassword, username: s.user.username, role: s.user.role, roleLabel: (Extras.ROLES[s.user.role] || {}).label || s.user.role });
       }
       if (p === '/api/team/password' && M === 'POST') {
         const s = requireTeam(req, res, { allowMustChange: true }); if (!s) return;
@@ -272,6 +315,11 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
         return serveFile(res, file, { cache: p.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache' });
       }
       if (p === '/favicon.ico') return serveFile(res, path.join(PUBLIC_DIR, 'assets', 'favicon.svg'));
+      // Version 6: Google-Shopping-Feed, Sitemap, robots.txt
+      const site = () => (db.data.settings.shop.seo.siteUrl || baseUrl).replace(/\/+$/, '');
+      if (p === '/feed.xml') { res.writeHead(200, headers({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-cache' })); return res.end(extras.feedXml(site(), mediaUrl)); }
+      if (p === '/sitemap.xml') { res.writeHead(200, headers({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-cache' })); return res.end(extras.sitemapXml(site())); }
+      if (p === '/robots.txt') { res.writeHead(200, headers({ 'Content-Type': 'text/plain; charset=utf-8' })); return res.end(`User-agent: *\nDisallow: /team\nDisallow: /api/\nDisallow: /kasse\nDisallow: /konto\nSitemap: ${site()}/sitemap.xml\n`); }
       if (SITE_PAGES.test(p)) return serveFile(res, path.join(PUBLIC_DIR, 'index.html'), { transform: seoFor(p) });
       return notFound(res);
     } catch (e) {
@@ -286,6 +334,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
      ===================================================================== */
   async function createOrder(req, res) {
     if (orderLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Bestellungen in kurzer Zeit. Bitte später erneut versuchen.');
+    extras.orderGate();   // Bestell-Schalter im Team-Panel
     const b = await readJson(req);
     const key = V.str(b.idempotencyKey, 80, { required: true, name: 'Bestell-Schlüssel' });
     const dup = db.data.orders.find(o => o.idempotencyKey === key);
@@ -311,6 +360,8 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
     const method = db.data.settings.shippingMethods.find(x => x.id === b.shippingMethod);
     if (!method) throw new V.BadRequest('Bitte eine Versandart wählen.');
     const note = V.str(b.note, 1000, { name: 'Anmerkung' });
+    // Geschenk-Option (kostenlos): Verpackung + Grußkarte
+    const gift = b.gift && b.gift.wrap ? { wrap: true, message: V.str(b.gift.message, 300, { name: 'Grußkarte' }) } : null;
     const payMethod = b.paymentMethod || Pay.availableMethods(db.data.payment)[0];
     if (!Pay.availableMethods(db.data.payment).includes(payMethod)) throw new V.BadRequest('Diese Zahlungsart ist nicht verfügbar. Bitte eine andere wählen.');
     const provider = Pay.METHOD_INFO[payMethod];
@@ -319,10 +370,15 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
     const cart = quoteCart(b.items);
     if (cart.problems.length) return json(res, 409, { error: 'Dein Warenkorb hat sich geändert. Bitte prüfe ihn noch einmal.', problems: cart.problems });
     if (!cart.lines.length) throw new V.BadRequest('Dein Warenkorb ist leer.');
+    // Version 6: Rabattcode, Sets, Vorbestell-Bonus, Gutscheinkarte – alles vom Server gerechnet
+    const priced = extras.priceCart(cart, { method, code: b.discountCode, giftCode: b.giftCode, email: customer.email });
+    const shipping = priced.shipping;
+    const total = priced.total;
+    if (payMethod === 'mollie' && total < 1) throw new V.BadRequest('Online-Zahlung geht ab 1 €. Bitte eine andere Zahlungsart wählen.');
+    if (b.giftCode && priced.total === 0 && payMethod === 'mollie') throw new V.BadRequest('Die Gutscheinkarte deckt alles ab. Bitte „Vorkasse“ oder „Anfrage“ wählen.');
     // Preis-Check: Hat der Browser einen anderen Gesamtpreis gesehen? Dann nicht still weitermachen.
-    const shipping = Pricing.shippingCost(method, cart.subtotal);
-    const total = Pricing.round(cart.subtotal + shipping);
     if (b.expectedTotal != null && Math.abs(Number(b.expectedTotal) - total) > 0.005) return json(res, 409, { error: 'Die Preise haben sich geändert. Bitte prüfe deine Bestellung noch einmal.', total });
+    const account = (() => { try { const t = cookies(req).ayvo_kunde; if (!t) return null; const h = crypto.createHash('sha256').update(String(t)).digest('hex'); const s = db.data.customerSessions.find(x => x.id === h && x.expiresAt > Date.now()); return s ? s.customerId : null; } catch { return null; } })();
 
     let order;
     db.tx(d => {
@@ -342,14 +398,36 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
         type: provider.orderType, customer, billing, shippingAddress, shippingMethod: { id: method.id, label: method.label },
         items: cart.lines.map(l => ({ productId: l.productId, name: l.name, options: l.options, base: l.base, unit: l.unit, qty: l.qty, total: l.total })),
         subtotal: cart.subtotal, shipping, total, currency: 'EUR', vatRate: d.settings.vatRate,
-        paymentMethod: payMethod, paymentLabel: provider.label, bank: bankSnap, paymentStatus: provider.initialPaymentStatus, status: 'neu', note,
+        reductions: priced.reductions, discount: priced.discount ? { code: priced.discount.code, label: priced.discount.label } : null, giftUsed: priced.gift ? { code: priced.giftCard.code, amount: priced.gift } : null, accountId: account, notes: [], tracking: null,
+        paymentMethod: payMethod, paymentLabel: provider.label, bank: bankSnap, paymentStatus: provider.initialPaymentStatus, status: 'neu', note, gift,
+        delivery: Pricing.deliveryWindow(deliveryCfg(), (d.settings.launch || {}).date, new Date()), mail: mailer ? 'wird gesendet' : 'aus',
         history: [{ at: now(), by: 'Kunde', change: payMethod === 'vorkasse' ? 'Bestellung eingegangen (Vorkasse, Zahlung offen)' : 'Anfrage eingegangen' }],
       };
+      // Gutscheinkarte einlösen (Guthaben abziehen) und gekaufte Gutscheinkarten anlegen
+      if (priced.gift) { const g = d.giftcards.find(x => x.code === priced.giftCard.code); g.balance = Pricing.round(g.balance - priced.gift); g.uses = g.uses || []; g.uses.push({ at: now(), order: number, amount: priced.gift }); }
+      if (total === 0 && payMethod !== 'anfrage') order.paymentStatus = 'bezahlt';
       d.orders.unshift(order);
+      Extras.issueGiftcards(d, order);
       audit(d, 'shop', 'bestellung.neu', `${payMethod === 'vorkasse' ? 'Bestellung (Vorkasse)' : 'Anfrage'} ${number} eingegangen (${total.toFixed(2)} €)`, order.id);
     });
     orderLimiter.hit(ip(req));
-    return json(res, 201, { number: order.number, viewToken: order.viewToken });
+    // Bestellbestätigung per E-Mail (nur wenn eingerichtet). Ein Fehler hier stoppt die Bestellung nie.
+    if (mailer) {
+      let state = 'gesendet';
+      try { await mailer(order, { shopName: 'Ayvo', contactEmail: /^\[/.test(db.data.settings.contact.email) ? '' : db.data.settings.contact.email }); }
+      catch (e) { state = 'fehler'; log('E-Mail-Versand fehlgeschlagen:', e.message); }
+      db.tx(d => { const o = d.orders.find(x => x.id === order.id); if (o) { o.mail = state; o.history.push({ at: now(), by: 'System', change: state === 'gesendet' ? 'Bestätigung per E-Mail gesendet' : 'Bestätigungs-E-Mail fehlgeschlagen' }); } });
+      order.mail = state;
+    }
+    // Mollie: Zahlung starten und den Kunden zur Mollie-Seite schicken
+    let checkoutUrl = null, mollieClient = false, payError = null;
+    if (payMethod === 'mollie' && order.paymentStatus !== 'bezahlt') {
+      const mm = db.data.payment.mollie || {};
+      if (mm.mode === 'link') checkoutUrl = null; // Zahlungslink: Kunde bezahlt auf der Danke-Seite
+      else if (mollie === 'client') mollieClient = true;
+      else { try { checkoutUrl = await extras.mollieStart(order); } catch (e) { log('Mollie:', e.message); payError = 'Mollie ist gerade nicht erreichbar. Du kannst auf der nächsten Seite erneut bezahlen.'; } }
+    }
+    return json(res, 201, { number: order.number, viewToken: order.viewToken, mail: order.mail, checkoutUrl, mollieClient, payError });
   }
 
   /* =====================================================================
@@ -360,6 +438,8 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
     const M = req.method;
     const who = s.user.username;
     let m;
+    if (!Extras.allowed(s.user.role, p, M)) return fail(res, 403, 'Dafür hat deine Rolle keine Berechtigung.');
+    if (await extras.teamRoutes({ p, M, req, res, url, json, fail, readJson, user: s.user, demo }, who)) return;
 
     /* --- Übersicht --- */
     if (p === '/dashboard' && M === 'GET') {
@@ -376,7 +456,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
         openPayments: orders.filter(o => o.paymentStatus === 'offen').length,
         openAmount: Pricing.round(orders.filter(o => o.paymentStatus === 'offen').reduce((a, o) => a + o.total, 0)),
         paymentAvailable: Pay.availableMethods(d.payment).map(k => Pay.METHOD_INFO[k].label),
-        lowStock: d.products.filter(x => x.stock != null && x.stock <= 5).map(x => ({ id: x.id, name: x.name, stock: x.stock })),
+        lowStock: d.products.filter(x => x.stock != null && x.stock <= ((d.settings.shop || {}).lowStockAt ?? 5)).map(x => ({ id: x.id, name: x.name, stock: x.stock })),
         unreadMessages: d.messages.filter(x => !x.read).length,
         devProducts: d.products.filter(x => x.devData).length,
         recentOrders: d.orders.slice(0, 5).map(o => ({ id: o.id, number: o.number, createdAt: o.createdAt, total: o.total, status: o.status, paymentStatus: o.paymentStatus, name: o.customer.firstName + ' ' + o.customer.lastName })),
@@ -536,6 +616,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
           if (b.paymentStatus && b.paymentStatus !== x.paymentStatus) { V.oneOf(b.paymentStatus, V.PAYMENT_STATUS, 'Zahlungsstatus'); changes.push(`Zahlungsstatus: ${x.paymentStatus} → ${b.paymentStatus}`); x.paymentStatus = b.paymentStatus; }
           if (b.internalNote != null) { const n = V.str(b.internalNote, 2000, { name: 'Interne Notiz' }); if (n !== (x.internalNote || '')) { x.internalNote = n; changes.push('Interne Notiz geändert'); } }
           if (!changes.length) return;
+          if (b.paymentStatus === 'bezahlt') { const n = Extras.activateOrderGiftcards(d, x); if (n) changes.push(`${n} Gutscheinkarte(n) aktiviert`); }
           x.updatedAt = now();
           x.history.push(...changes.map(c => ({ at: now(), by: who, change: c })));
           audit(d, who, 'bestellung.geaendert', `${x.number}: ${changes.join(', ')}`, x.id);
@@ -579,6 +660,18 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
       return json(res, 200, publicHome());
     }
 
+    /* --- E-Mail-Bestätigung: Status + Test-Mail (Schlüssel steht nur in .env, nie im Browser) --- */
+    if (p === '/mail' && M === 'GET') return json(res, 200, { active: !!mailer, where: 'server' });
+    if (p === '/mail/test' && M === 'POST') {
+      if (!mailer) return fail(res, 400, 'E-Mail ist nicht eingerichtet. Trage RESEND_API_KEY und MAIL_FROM in .env ein und starte den Shop neu.');
+      const b = await readJson(req);
+      const to = V.email(b.to);
+      const demo = { number: 'AY-2026-00000', type: 'anfrage', customer: { firstName: 'Team', email: to }, billing: { street: 'Musterstraße 1', zip: '12345', city: 'Musterstadt', country: 'Deutschland' }, items: [{ qty: 1, name: 'Test-Artikel', total: 0, options: [] }], shipping: 0, total: 0, delivery: Pricing.deliveryWindow(deliveryCfg(), null, new Date()) };
+      try { await mailer(demo, { test: true }); } catch (e) { log('Test-Mail fehlgeschlagen:', e.message); return fail(res, 502, 'Test-Mail fehlgeschlagen: ' + e.message); }
+      db.tx(d => audit(d, who, 'mail.test', 'Test-Mail an ' + to + ' gesendet'));
+      return json(res, 200, { ok: true });
+    }
+
     /* --- Einstellungen --- */
     if (p === '/settings' && M === 'GET') return json(res, 200, db.data.settings);
     if (p === '/settings' && M === 'PUT') {
@@ -596,6 +689,19 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log })
         })),
         contact: { email: V.str(b.contact?.email, 200, { name: 'E-Mail' }), phone: V.str(b.contact?.phone, 200, { name: 'Telefon' }), address: V.str(b.contact?.address, 400, { name: 'Adresse' }) },
         legal: Object.fromEntries(legalKeys.map(k => [k, V.str(b.legal?.[k], 20000, { name: 'Rechtstext' })])),
+        // Lieferzeit in Werktagen (für Danke-Seite + E-Mail)
+        delivery: (() => { const mn = Math.max(0, Math.min(90, Math.floor(+b.delivery?.minDays || 0))); const mx = Math.max(mn, Math.min(120, Math.floor(+b.delivery?.maxDays || mn))); return { minDays: mn, maxDays: mx, note: V.str(b.delivery?.note, 200, { name: 'Lieferhinweis' }) }; })(),
+        // EmailJS (Bestellbestätigung direkt aus der Website)
+        emailjs: (() => { const id = (v, n) => { const x = V.str(v, 64, { name: n }); if (x && !/^[\w-]+$/.test(x)) throw new V.BadRequest(`${n}: nur Buchstaben, Zahlen, - und _`); return x; }; return { serviceId: id(b.emailjs?.serviceId, 'Service-ID'), templateId: id(b.emailjs?.templateId, 'Template-ID'), publicKey: id(b.emailjs?.publicKey, 'Public Key') }; })(),
+        // Verkaufsstart (für den Countdown) – leer = "Termin folgt"
+        launch: { date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.launch?.date || '')) ? b.launch.date : null, label: V.str(b.launch?.label, 120, { name: 'Start-Text' }) },
+        // Community: Discord-Link + echte Kundenstimmen (nur was das Team selbst einträgt)
+        community: {
+          discordUrl: /^https:\/\/(discord\.gg|discord\.com)\//.test(String(b.community?.discordUrl || '')) ? String(b.community.discordUrl).slice(0, 200) : '',
+          // v8: Server-ID für die Live-Mitgliederzahl (Discord-Widget muss im Server eingeschaltet sein)
+          discordServerId: /^\d{17,20}$/.test(String(b.community?.discordServerId || '').trim()) ? String(b.community.discordServerId).trim() : '',
+          reviews: V.arr(b.community?.reviews || [], 30, 'Kundenstimmen').map(r => ({ name: V.str(r.name, 60, { required: true, name: 'Name' }), text: V.str(r.text, 400, { required: true, name: 'Text' }), stars: Math.max(1, Math.min(5, Math.round(Number(r.stars) || 5))) })),
+        },
       };
       if (!clean.shippingMethods.length) throw new V.BadRequest('Mindestens eine Versandart wird gebraucht.');
       db.tx(d => { d.settings = clean; audit(d, who, 'einstellungen.geaendert', 'Shop-Einstellungen gespeichert'); });

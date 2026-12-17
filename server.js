@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { createDb } = require('./src/db');
 const { createApp } = require('./src/app');
+const { createMollie } = require('./src/mollie');
 const { ensureInitialUser } = require('./src/auth');
 
 // Einfache .env-Unterstützung (KEY=WERT pro Zeile)
@@ -26,7 +27,27 @@ const DATA_DIR = path.resolve(__dirname, process.env.DATA_DIR || './data');
 
 const db = createDb(DATA_DIR);
 if (db.fresh) console.log('  ✓ Neue Datenbank angelegt mit Beispieldaten:', db.file);
-const setup = ensureInitialUser(db, process.env.INITIAL_TEAM_PASSWORD);
+// v8.1: Start-Passwort verschlüsselt (nur scrypt-Hash) aus team-start.json – darf ins Repo
+let startHash = '';
+try { startHash = JSON.parse(fs.readFileSync(path.join(__dirname, 'team-start.json'), 'utf8')).passwordHash || ''; } catch { }
+const setup = ensureInitialUser(db, process.env.INITIAL_TEAM_PASSWORD, console.log, startHash);
+// v8.2: Ist schon ein Team-Konto da, setzt ein NEUER Hash in team-start.json das Inhaber-Passwort
+// EINMAL zurück (z. B. wenn niemand mehr reinkommt). Gleicher Hash = nichts passiert.
+// Danach muss beim ersten Login wieder ein eigenes Passwort gewählt werden.
+if (/^scrypt\$/.test(startHash) && db.data.startHashApplied !== startHash) {
+  db.tx(d => {
+    if (!setup.created) {
+      const owner = d.users.find(u => u.role === 'owner') || d.users[0];
+      if (owner) {
+        owner.passwordHash = startHash; owner.mustChangePassword = true; owner.passwordChangedAt = null;
+        d.sessions = (d.sessions || []).filter(s => s.userId !== owner.id);
+        d.audit.push({ at: new Date().toISOString(), user: 'system', action: 'team.reset', detail: 'Inhaber-Passwort aus team-start.json zurückgesetzt' });
+        console.log('  ✓ Inhaber-Passwort aus team-start.json zurückgesetzt. Beim Login bitte neu festlegen.');
+      }
+    }
+    d.startHashApplied = startHash;
+  });
+}
 // Sicherheit: Das Start-Passwort wird nach dem Anlegen sofort aus .env entfernt,
 // damit es nirgends im Klartext liegen bleibt (gespeichert ist nur der Hash).
 if (setup.created && fs.existsSync(envFile)) {
@@ -38,7 +59,11 @@ if (process.env.INITIAL_TEAM_PASSWORD && db.data.users.length && !db.data.users[
   console.log('  Hinweis: INITIAL_TEAM_PASSWORD steht noch in .env, wird aber nicht mehr gebraucht. Bitte löschen.');
 }
 
-const app = createApp({ db, baseUrl: BASE_URL });
+const mailer = require('./src/mail').mailerFromEnv(process.env);
+if (mailer) console.log('  ✓ Bestellbestätigung per E-Mail ist an (Resend).');
+// Mollie-Key aus .env hat Vorrang; sonst gilt der Key aus dem Team-Panel
+const mollieEnv = process.env.MOLLIE_API_KEY ? createMollie(process.env.MOLLIE_API_KEY) : null;
+const app = createApp({ db, baseUrl: BASE_URL, mailer, mollie: mollieEnv || undefined });
 const server = http.createServer((req, res) => app.handle(req, res));
 server.on('error', e => {
   if (e.code === 'EADDRINUSE') console.log(`\n  ⚠  Port ${PORT} ist schon belegt. Läuft der Shop vielleicht schon in einem anderen Fenster?\n     Dann einfach http://localhost:${PORT} öffnen. Sonst in .env einen anderen PORT eintragen.\n`);

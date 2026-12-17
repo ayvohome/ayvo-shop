@@ -29,7 +29,7 @@ const email = v => { const s = str(v, 200, { required: true, name: 'E-Mail' }); 
 
 const STATUSES = ['draft', 'published', 'archived'];
 const AVAIL = ['in_stock', 'preorder', 'out_of_stock', 'coming_soon'];
-const VISUALS = ['display', 'wallmount', 'stand', 'bundle', 'none'];
+const VISUALS = ['display', 'mini', 'wallmount', 'stand', 'bundle', 'none'];
 const ORDER_STATUS = ['neu', 'bestaetigt', 'in_bearbeitung', 'versandbereit', 'versendet', 'abgeschlossen', 'storniert'];
 const PAYMENT_STATUS = ['keine_zahlung', 'offen', 'bezahlt', 'erstattet'];
 
@@ -66,6 +66,12 @@ function cleanProduct(input, { db, existing }) {
   p.seoTitle = str(input.seoTitle, 70, { name: 'SEO-Titel' });
   p.seoDescription = str(input.seoDescription, 170, { name: 'SEO-Beschreibung' });
   p.devData = !!input.devData;
+  // Version 6: Gutscheinkarte, Produktvideo, englische Texte
+  p.giftCard = !!input.giftCard;
+  p.video = str(input.video, 300, { name: 'Video-Link' });
+  if (p.video && !/^https:\/\/(www\.youtube\.com\/watch\?v=[\w-]{6,}|youtu\.be\/[\w-]{6,}|vimeo\.com\/\d+|\S+\.(mp4|webm)(\?\S*)?)$/i.test(p.video)) throw new BadRequest('Video-Link: bitte einen YouTube-, Vimeo- oder direkten .mp4/.webm-Link (https://) eintragen.');
+  const en = input.en || {};
+  p.en = { name: str(en.name, 120, { name: 'Name (Englisch)' }), short: str(en.short, 200, { name: 'Kurzbeschreibung (Englisch)' }), description: str(en.description, 8000, { name: 'Beschreibung (Englisch)' }) };
 
   // Konfigurator
   const allIds = new Set();

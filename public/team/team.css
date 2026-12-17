@@ -180,3 +180,221 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 [data-theme=dark] .checklist li{border-bottom-color:#2a2a2e}
 [data-theme=dark] .checklist .y{background:#16331f;color:#8fd6a6}
 [data-theme=dark] .checklist .n{background:#3a2a0c;color:#f1c67a}
+/* v6.2 – Team-Panel passend zum Ayvo-Blau */
+[data-theme=dark] .savebar{background:rgba(17,18,20,.9);border-top-color:#2a2b30}
+.side nav a .cnt{background:var(--accent);color:#fff}
+[data-theme=dark] .side nav a .cnt{color:#0b1020}
+.mailstat{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.mailstat code{font-size:12.5px;padding:1px 6px;border-radius:6px;background:rgba(127,127,127,.15)}
+
+/* v6.4 – neue Team-Seiten (Shop-Status, Codes, Umsatz, Besucher …) */
+.big-switch{display:flex;justify-content:space-between;align-items:center;gap:20px;border-left:6px solid #b3261e}
+.big-switch.on{border-left-color:#1f6b3d}
+.big-switch h2{margin:0 0 6px}
+.switch.xl span{width:64px;height:36px}
+.switch.xl span::after{width:30px;height:30px}
+.switch.xl input:checked+span::after{transform:translateX(28px)}
+.switch.xl b{font-size:16px}
+.status-strip{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;text-decoration:none;color:inherit;border-left:5px solid #b3261e}
+.status-strip.on{border-left-color:#1f6b3d}
+.status-strip.on b{color:#1f6b3d}.status-strip.off b{color:#b3261e}
+.bars{display:flex;align-items:flex-end;gap:4px;height:170px;padding:10px 0 0;overflow-x:auto}
+.bar{flex:1 0 16px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.bar i{display:block;width:100%;min-height:2px;height:var(--h);border-radius:5px 5px 0 0;background:var(--accent)}
+.bar span{font-size:10px;color:var(--mute);white-space:nowrap}
+.row-ed{display:grid;grid-template-columns:1.4fr 1fr 2fr auto;gap:8px;margin-bottom:8px;align-items:center}
+.pf-ed{display:grid;grid-template-columns:1fr 2fr auto;gap:8px;margin-bottom:8px;align-items:start}
+.radio-line{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
+.mollie-help{padding:12px 14px;border-radius:12px;background:rgba(127,127,127,.08);font-size:14px}
+.mollie-help ol,.steps-n{margin:8px 0 0;padding-left:22px;display:grid;gap:8px}
+.notes{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
+.notes li{padding:10px 12px;border-radius:10px;background:rgba(127,127,127,.08);font-size:14px}
+.rv-adm h2{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:17px}
+.code-row{display:flex;gap:8px;flex-wrap:wrap}.code-row .in{flex:1;min-width:160px}
+@media(max-width:700px){.big-switch{flex-direction:column;align-items:flex-start}.row-ed,.pf-ed{grid-template-columns:1fr}}
+
+/* v6.5 – Seitenleiste neu: Gruppen zum Aufklappen, Suche, scrollbar; Daten & Sicherung */
+.side{overflow:hidden;padding-bottom:10px}
+.side nav{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:18px;padding-right:4px;scrollbar-width:thin}
+.nav-find{position:relative;margin:0 2px 10px}
+.nav-find svg{position:absolute;left:11px;top:50%;width:16px;height:16px;transform:translateY(-50%);fill:none;stroke:var(--mute);stroke-width:1.8;pointer-events:none}
+.nav-find input{width:100%;height:36px;padding:0 10px 0 34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:13.5px}
+.nav-find input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.side nav a.nav-miss{display:none}
+.ng{margin-top:6px}
+.ng-h{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border:0;border-radius:8px;background:none;color:var(--mute);font:700 11px var(--font);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;text-align:left}
+.ng-h:hover{color:var(--ink);background:rgba(127,127,127,.08)}
+.ng-h span:first-child{flex:1}
+.ng-h svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .18s}
+.ng-h[aria-expanded=true] svg{transform:rotate(90deg)}
+.ng-cnt{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;letter-spacing:0;display:inline-grid;place-items:center}
+.ng-h[aria-expanded=true] .ng-cnt{display:none}
+.ng-b{display:flex;flex-direction:column;gap:1px}
+.side nav a{padding:8px 12px}
+.side-foot{border-top:1px solid var(--line);padding-top:12px}
+.side-shade{display:none}
+@media (max-width:900px){
+  .side{inset:0 auto 0 0;width:min(320px,86vw)}
+  .side-shade:not([hidden]){display:block;position:fixed;inset:0;z-index:89;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
+  body.nav-open{overflow:hidden}
+  .side nav a,.ng-h{padding-top:11px;padding-bottom:11px}
+}
+.maint-box{border-left:6px solid var(--line)}
+.maint-box.on{border-left-color:#c88a1a}
+.danger-zone{border:1px solid rgba(179,38,30,.35)}
+.reset-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 18px;margin-top:10px}
+.reset-list .check{margin-top:8px}
+.btn.danger{background:#b3261e;color:#fff;border-color:#b3261e}
+.btn.danger:disabled{opacity:.45;cursor:not-allowed}
+.t td .btn.sm{margin:2px 0}
+
+/* ===== Schicht v8 – Team-Panel im neuen Look ===== */
+/* Nur Schwarz/Weiß/Grau + Ayvo-Blau. Rundere Flächen, Pill-Navigation,
+   klobige Knöpfe mit 3D-Kante. Tabellen und Formulare bleiben kompakt. */
+.team{
+  --t8-bg:#f5f5f7; --t8-card:#ffffff; --t8-card2:#f5f5f7; --t8-row:#ececf0; --t8-hover:#f5f5f7;
+  --t8-pri:#2f6fe4; --t8-pri-h:#3a79ee; --t8-pri-ink:#ffffff; --t8-pri-edge:#1b4db0;
+  --t8-sel:#2f6fe4; --t8-sel-ink:#ffffff;
+  --t8-chip:#1d1d1f; --t8-chip-ink:#ffffff;
+  --t8-blue:#0a5fd6; --t8-blue-soft:rgba(47,111,228,.1);
+}
+[data-theme=dark] .team{
+  --t8-bg:#000000; --t8-card:#161617; --t8-card2:#1d1d1f; --t8-row:#26262a; --t8-hover:#1d1d1f;
+  --t8-pri:#f5f5f7; --t8-pri-h:#ffffff; --t8-pri-ink:#0b0b0d; --t8-pri-edge:#8e8e93;
+  --t8-sel:#f5f5f7; --t8-sel-ink:#0b0b0d;
+  --t8-chip:#f5f5f7; --t8-chip-ink:#0b0b0d;
+  --t8-blue:#5b9bff; --t8-blue-soft:rgba(91,155,255,.14);
+}
+html body.team,html[data-theme=dark] body.team{background:var(--t8-bg);color:var(--ink)}
+
+/* Marke: Geist-Logo + kleiner TEAM-Chip */
+.team .brand{gap:10px;letter-spacing:0}
+.team .brand .logo{height:26px}
+.team .brand em{display:inline-flex;align-items:center;height:22px;padding:0 9px;margin:0;border-radius:999px;background:var(--t8-chip);color:var(--t8-chip-ink);font-size:10.5px;font-weight:800;letter-spacing:.16em}
+.team .brand #roleTag{font-size:11px;font-weight:700}
+
+/* Anmeldung: große Karte, großer Geist auf blauem Sticker, fette Überschrift */
+.team .auth{padding:24px 16px}
+.team .auth-card,[data-theme=dark] .team .auth-card{background:var(--t8-card);border-radius:32px;padding:40px 36px 34px;border:1px solid var(--line);box-shadow:0 30px 80px -40px rgba(0,0,0,.35);max-width:440px}
+.auth-geist{width:96px;height:96px;margin:0 0 22px;border-radius:28px;background:#5b9bff;display:grid;place-items:center;transform:rotate(-6deg);box-shadow:0 6px 0 #2f6fe4}
+.auth-geist svg{width:70px;height:63px;display:block;transform:rotate(6deg) translateY(2px)}
+.auth-geist .g-body{fill:#ffffff}
+.auth-geist .g-eye{fill:#0b0b0d}
+.team .auth-card .brand{margin-bottom:4px}
+.team .auth-card h1{font-size:clamp(30px,8vw,40px);font-weight:900;text-transform:uppercase;letter-spacing:-.03em;line-height:.95;margin-top:18px;margin-bottom:8px;color:var(--ink)}
+.team .auth-card > p.muted{font-size:16px}
+.team .auth-card .in{border-radius:16px}
+.team .auth-card .btn.primary{min-height:52px;font-size:17px}
+
+/* Seitenleiste: helle/dunkle Fläche, Pill-Auswahl.
+   team.js setzt aria-current ohne Wert – darum [aria-current] statt [aria-current=page]. */
+.team .side,[data-theme=dark] .team .side{background:var(--t8-card);border-right:1px solid var(--line);color:var(--ink)}
+.team .side nav a{border-radius:999px;padding:8px 14px;color:var(--ink2);font-weight:500;transition:background-color .15s,color .15s}
+.team .side nav a:hover{background:var(--t8-hover);color:var(--ink)}
+.team .side nav a[aria-current]:not([aria-current=false]),[data-theme=dark] .team .side nav a[aria-current]:not([aria-current=false]){background:var(--t8-sel);color:var(--t8-sel-ink);font-weight:700}
+.team .side nav a[aria-current]:not([aria-current=false]):hover{background:var(--t8-sel);color:var(--t8-sel-ink)}
+.team .side nav a .cnt{background:var(--t8-pri);color:var(--t8-pri-ink)}
+[data-theme=dark] .team .side nav a .cnt{background:#5b9bff;color:#0b0b0d}
+.team .side nav a[aria-current]:not([aria-current=false]) .cnt,[data-theme=dark] .team .side nav a[aria-current]:not([aria-current=false]) .cnt{background:var(--t8-sel-ink);color:var(--t8-sel)}
+.team .ng-h{border-radius:999px;font-weight:800;letter-spacing:.14em}
+.team .ng-cnt{background:var(--t8-blue);color:#fff}
+[data-theme=dark] .team .ng-cnt{color:#0b0b0d}
+.team .nav-find input{border-radius:999px;background:var(--t8-card2);border-color:transparent;height:40px}
+.team .side-foot{gap:2px;padding:10px 4px 0}
+.team .side-foot a,.team .side-foot .link-btn{display:flex;align-items:center;min-height:44px;font-size:14px;padding:0 14px;border-radius:999px;color:var(--ink2);font-weight:600;align-self:stretch}
+.team .side-foot a:hover,.team .side-foot .link-btn:hover{background:var(--t8-hover);color:var(--ink)}
+.team .top-mobile,[data-theme=dark] .team .top-mobile{background:color-mix(in srgb,var(--t8-card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);color:var(--ink)}
+.team .top-mobile .tm-logo{height:22px;width:auto;display:block}
+.team .top-mobile b{font-weight:800;margin-left:auto;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.team .top-mobile .icon{min-width:44px;min-height:44px}
+
+/* Inhalt: fette Überschriften, rundere Panels */
+.team .main h1{font-weight:800;letter-spacing:-.03em}
+.team .panel,[data-theme=dark] .team .panel:not(.calm){background:var(--t8-card);border-radius:22px;border:1px solid var(--line);box-shadow:none;color:var(--ink)}
+.team .panel.calm,[data-theme=dark] .team .panel.calm{background:transparent;border:1px dashed var(--line-strong)}
+.team .panel h2{font-weight:800;letter-spacing:-.02em}
+.team .kpi,[data-theme=dark] .team .kpi{background:var(--t8-card);border-radius:22px;border:1px solid var(--line)}
+.team .kpi b{color:var(--t8-blue);font-weight:900;letter-spacing:-.03em}
+.team .todo-item,[data-theme=dark] .team .todo-item{background:var(--t8-card);border-radius:22px;border:1px solid var(--line);color:var(--ink)}
+.team .todo-item:hover{border-color:var(--ink)}
+.team .todo-item svg{stroke:var(--t8-blue)}
+.team .todo-item b{font-weight:900}
+.team .sec-h{font-weight:800;letter-spacing:.12em}
+.team .grp-card{background:var(--t8-card2);border-radius:20px}
+.team .opt-row{background:var(--t8-card);border-color:var(--line)}
+.team .opt-row details.rq{background:var(--t8-card2)}
+.team .imgc{background:var(--t8-card);border-radius:18px}
+.team .drop{border-color:var(--line-strong);border-radius:20px}
+.team .picker-in{background:var(--t8-card);border-radius:24px;color:var(--ink)}
+.team .home-prev{background:var(--t8-card2);border-radius:18px}
+.team .mini{background:var(--t8-card);border-color:var(--line);color:var(--ink2)}
+.team .mini:hover{border-color:var(--ink)}
+.team .mini.del{color:var(--bad)}
+.team .toc a:hover{background:var(--t8-card)}
+.team .savebar,[data-theme=dark] .team .savebar{background:color-mix(in srgb,var(--t8-bg) 88%,transparent);border-top-color:var(--line)}
+
+/* Tabellen: gleich kompakt, nur ruhigere Linien */
+.team .t td,[data-theme=dark] .team .t td{border-bottom-color:var(--t8-row)}
+.team .t tr:hover td,[data-theme=dark] .team .t tr:hover td{background:var(--t8-hover)}
+.team .t th{border-bottom-color:var(--line-strong)}
+.team .checklist li,.team .hist li,[data-theme=dark] .team .checklist li{border-bottom-color:var(--t8-row)}
+
+/* Status-Pills: Blau = erledigt/an, dunkle Pill = braucht dich, Grau = ruhend */
+.team .pill,[data-theme=dark] .team .pill{background:var(--t8-card2);color:var(--ink2);font-weight:600}
+.team .pill.ok,.team .pill.published,.team .pill.bezahlt,.team .pill.abgeschlossen,.team .pill.versendet,
+[data-theme=dark] .team .pill.ok,[data-theme=dark] .team .pill.published,[data-theme=dark] .team .pill.bezahlt,[data-theme=dark] .team .pill.abgeschlossen,[data-theme=dark] .team .pill.versendet{background:var(--t8-blue-soft);color:var(--t8-blue)}
+.team .pill.warn,.team .pill.draft,.team .pill.neu,.team .pill.offen,
+[data-theme=dark] .team .pill.warn,[data-theme=dark] .team .pill.draft,[data-theme=dark] .team .pill.neu,[data-theme=dark] .team .pill.offen{background:var(--t8-chip);color:var(--t8-chip-ink)}
+.team .pill.bestaetigt,.team .pill.in_bearbeitung,.team .pill.versandbereit,
+[data-theme=dark] .team .pill.bestaetigt,[data-theme=dark] .team .pill.in_bearbeitung,[data-theme=dark] .team .pill.versandbereit{background:transparent;color:var(--t8-blue);box-shadow:inset 0 0 0 1.5px var(--t8-blue)}
+.team .pill.archived,.team .pill.storniert,.team .pill.keine_zahlung,
+[data-theme=dark] .team .pill.archived,[data-theme=dark] .team .pill.storniert,[data-theme=dark] .team .pill.keine_zahlung{background:var(--t8-card2);color:var(--mute)}
+.team .checklist .y,[data-theme=dark] .team .checklist .y{background:var(--t8-blue-soft);color:var(--t8-blue)}
+.team .checklist .n,[data-theme=dark] .team .checklist .n{background:var(--t8-chip);color:var(--t8-chip-ink)}
+.team .hint.good,[data-theme=dark] .team .hint.good{color:var(--t8-blue)}
+
+/* Schalter: an = Ayvo-Blau */
+.team .switch span{background:#c7c7cc}
+[data-theme=dark] .team .switch span{background:#3a3a3f}
+.team .switch input:checked+span{background:#2f6fe4}
+.team .switch input:focus-visible+span{outline:2px solid var(--t8-blue)}
+.team .big-switch.on,.team .status-strip.on,.team .pay-strip.bezahlt{border-left-color:#2f6fe4}
+.team .status-strip.on b{color:var(--t8-blue)}
+.team .pay-strip.offen,.team .maint-box.on{border-left-color:var(--ink)}
+.team .bar i{background:var(--t8-blue)}
+
+/* Knöpfe: klobig mit 3D-Kante unten (wie im Shop). Stärkerer Selektor, weil die
+   Shop-Schicht v8 in store.css html[data-theme] .btn … nutzt. */
+html[data-theme] body.team .btn{font-weight:700;border-radius:999px}
+html[data-theme] body.team .btn.primary{background:var(--t8-pri);color:var(--t8-pri-ink);border:0;font-weight:800;box-shadow:0 4px 0 var(--t8-pri-edge);margin-bottom:4px;transform:none;transition:transform .12s,box-shadow .12s,background-color .15s}
+html[data-theme] body.team .btn.primary::before{display:none}
+html[data-theme] body.team .btn.primary:hover{background:var(--t8-pri-h);color:var(--t8-pri-ink);transform:translateY(-1px);box-shadow:0 5px 0 var(--t8-pri-edge)}
+html[data-theme] body.team .btn.primary:active{transform:translateY(3px)!important;box-shadow:0 1px 0 var(--t8-pri-edge)}
+html[data-theme] body.team .btn.primary.sm{box-shadow:0 3px 0 var(--t8-pri-edge);margin-bottom:3px}
+html[data-theme] body.team .btn.primary.sm:hover{box-shadow:0 4px 0 var(--t8-pri-edge)}
+html[data-theme] body.team .btn.primary.sm:active{transform:translateY(2px)!important;box-shadow:0 1px 0 var(--t8-pri-edge)}
+html[data-theme] body.team .btn.primary:disabled,html[data-theme] body.team .btn.primary[disabled]{background:var(--t8-card2);color:var(--mute);box-shadow:none;transform:none}
+html[data-theme] body.team .btn.ghost{background:var(--t8-card);color:var(--ink);border:1.5px solid var(--line-strong);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 3px 0 var(--line-strong);margin-bottom:3px}
+html[data-theme] body.team .btn.ghost:hover{background:var(--t8-card);border-color:var(--ink2);box-shadow:0 3px 0 var(--ink2);transform:translateY(-1px)}
+html[data-theme] body.team .btn.ghost:active{transform:translateY(2px)!important;box-shadow:0 1px 0 var(--line-strong)}
+/* Kleine Rahmen-Knöpfe (Tabellen, Listen): flach und kompakt wie bisher */
+html[data-theme] body.team .btn.ghost.sm{box-shadow:none;margin-bottom:0;min-height:36px;padding:0 14px}
+html[data-theme] body.team .btn.ghost.sm:hover{box-shadow:none;transform:none;border-color:var(--ink)}
+html[data-theme] body.team .btn.ghost.sm:active{transform:translateY(1px)!important;box-shadow:none}
+html[data-theme] body.team .btn.primary.sm{min-height:36px;padding:0 16px}
+html[data-theme] body.team .btn.danger,html[data-theme] body.team .btn.danger:hover{background:#b3261e;color:#fff;box-shadow:0 3px 0 #7d1a14}
+html[data-theme] body.team .btn:focus-visible{outline:3px solid var(--t8-blue);outline-offset:3px}
+@media (max-width:900px){html[data-theme] body.team .btn.sm{min-height:44px}}
+@media (prefers-reduced-motion:reduce){
+  html[data-theme] body.team .btn,html[data-theme] body.team .btn:hover,html[data-theme] body.team .btn:active{transition:none;transform:none!important}
+  .auth-geist,.auth-geist svg{transform:none}
+}
+@media (max-width:900px){
+  .team .side,[data-theme=dark] .team .side{border-radius:0 24px 24px 0}
+  .team .side nav a{padding-top:11px;padding-bottom:11px}
+}
+@media (max-width:480px){
+  .team .auth-card,[data-theme=dark] .team .auth-card{padding:30px 22px 26px;border-radius:28px}
+  .auth-geist{width:84px;height:84px;border-radius:24px}
+  .auth-geist svg{width:56px;height:50px}
+}

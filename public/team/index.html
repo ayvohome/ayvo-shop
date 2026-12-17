@@ -13,42 +13,46 @@
 </head>
 <body class="team">
 <a class="skip" href="#main">Zum Inhalt springen</a>
-<p id="bootNote" style="max-width:560px;margin:60px auto;padding:0 20px;font:16px/1.5 system-ui,sans-serif">Team-Panel wird geladen … Bleibt diese Meldung stehen, läuft der AYVO-Server nicht: Doppelklick auf <b>start.bat</b>, das schwarze Fenster offen lassen und <b>http://localhost:3000/team</b> öffnen.</p>
+<p id="bootNote" class="u-2d72c2">Team-Panel wird geladen … Bleibt diese Meldung stehen, läuft der AYVO-Server nicht: Doppelklick auf <b>start.bat</b>, das schwarze Fenster offen lassen und <b>http://localhost:3000/team</b> öffnen.</p>
 
 <!-- Anmeldung -->
 <section class="auth" id="login" hidden>
   <form class="auth-card" id="loginForm" novalidate>
-    <div class="brand"><img class="logo" src="/assets/logo.svg" alt="AYVO" width="96" height="28"> <em>TEAM</em></div>
+    <div class="auth-geist" aria-hidden="true"><svg viewBox="40 90 930 830" focusable="false"><path class="g-body" d="M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z"/><rect class="g-eye" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="g-eye" x="530" y="350" width="91" height="224" rx="45.5"/></svg></div>
+    <div class="brand"><img class="logo" src="/assets/logo.svg" alt="Ayvo" width="75" height="28"> <em>TEAM</em></div>
     <h1>Team-Panel</h1>
     <p class="muted">Melde dich mit dem Team-Passwort an.</p>
-    <label class="fl" for="pw" style="margin-top:22px">Passwort</label>
+    <label class="u-b89a77 fl" for="un">Benutzername <small class="muted">nur für Mitarbeiter-Zugänge – Inhaber lassen leer</small></label>
+    <input class="in" id="un" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label class="u-002535 fl" for="pw">Passwort</label>
     <input class="in" id="pw" type="password" autocomplete="current-password" required>
     <p class="err-box" id="loginErr" role="alert"></p>
-    <button class="btn primary" id="loginBtn" style="width:100%;margin-top:10px">Anmelden</button>
-    <p class="small muted" style="margin-top:18px"><a href="/">← Zum Shop</a></p>
+    <button class="u-baf38b btn primary" id="loginBtn">Anmelden</button>
+    <p class="u-4a909e small muted"><a href="/">← Zum Shop</a></p>
   </form>
 </section>
 
 <!-- Pflicht: Start-Passwort ändern -->
 <section class="auth" id="forcePw" hidden>
   <form class="auth-card" id="forceForm" novalidate>
-    <div class="brand"><img class="logo" src="/assets/logo.svg" alt="AYVO" width="96" height="28"> <em>TEAM</em></div>
+    <div class="auth-geist" aria-hidden="true"><svg viewBox="40 90 930 830" focusable="false"><path class="g-body" d="M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z"/><rect class="g-eye" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="g-eye" x="530" y="350" width="91" height="224" rx="45.5"/></svg></div>
+    <div class="brand"><img class="logo" src="/assets/logo.svg" alt="Ayvo" width="75" height="28"> <em>TEAM</em></div>
     <h1>Neues Passwort festlegen</h1>
     <p class="muted">Du bist mit dem Start-Passwort angemeldet. Bitte lege jetzt ein eigenes, sicheres Passwort fest.</p>
-    <label class="fl" for="fCur" style="margin-top:18px">Aktuelles Passwort</label><input class="in" id="fCur" type="password" autocomplete="current-password">
-    <label class="fl" for="fNew" style="margin-top:12px">Neues Passwort</label><input class="in" id="fNew" type="password" autocomplete="new-password" aria-describedby="pwRules">
+    <label class="u-4a909e fl" for="fCur">Aktuelles Passwort</label><input class="in" id="fCur" type="password" autocomplete="current-password">
+    <label class="u-002535 fl" for="fNew">Neues Passwort</label><input class="in" id="fNew" type="password" autocomplete="new-password" aria-describedby="pwRules">
     <p class="small muted" id="pwRules">Mindestens 10 Zeichen und 3 von 4: kleine Buchstaben, große Buchstaben, Zahlen, Sonderzeichen.</p>
-    <label class="fl" for="fConf" style="margin-top:12px">Neues Passwort wiederholen</label><input class="in" id="fConf" type="password" autocomplete="new-password">
+    <label class="u-002535 fl" for="fConf">Neues Passwort wiederholen</label><input class="in" id="fConf" type="password" autocomplete="new-password">
     <p class="err-box" id="forceErr" role="alert"></p>
-    <button class="btn primary" style="width:100%;margin-top:10px">Passwort speichern</button>
-    <button class="btn ghost" type="button" id="forceLogout" style="width:100%;margin-top:10px">Abmelden</button>
+    <button class="u-baf38b btn primary">Passwort speichern</button>
+    <button class="u-baf38b btn ghost" type="button" id="forceLogout">Abmelden</button>
   </form>
 </section>
 
 <!-- Panel -->
 <div class="shell" id="shell" hidden>
   <aside class="side" id="side">
-    <div class="brand"><img class="logo" src="/assets/logo.svg" alt="AYVO" width="96" height="28"> <em>TEAM</em></div>
+    <div class="brand"><img class="logo" src="/assets/logo.svg" alt="Ayvo" width="75" height="28"> <em>TEAM</em></div>
     <nav aria-label="Team-Navigation" id="sideNav">
       <a href="#/" data-nav=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Übersicht</span></a>
       <p class="nav-h">Verkauf</p>
@@ -72,7 +76,7 @@
       <button class="link-btn" id="logout">Abmelden</button>
     </div>
   </aside>
-  <div class="top-mobile"><button class="icon" id="sideToggle" aria-label="Menü" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button><b>AYVO Team</b></div>
+  <div class="top-mobile"><button class="icon" id="sideToggle" aria-label="Menü" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button><img class="logo tm-logo" src="/assets/logo.svg" alt="Ayvo" width="59" height="22"><b>AYVO Team</b></div>
   <main class="main" id="main" tabindex="-1"></main>
 </div>
 
@@ -82,5 +86,6 @@
 <script src="/assets/ayvo3d.js"></script>
 <script src="/shared/pricing.js"></script>
 <script src="/team/team.js"></script>
+<script src="/team/team-extras.js"></script>
 </body>
 </html>

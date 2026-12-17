@@ -21,9 +21,9 @@ function seedData() {
   const cAcc = cat('Zubehör', 'zubehoer', 'Ergänzungen für dein AYVO System.', 5);
 
   const finishes = (prefix = '') => ([
-    { id: id(), label: 'Kreideweiß', description: '', price: 0, available: true, isDefault: true, hex: '#ecebe6', requires: [] },
-    { id: id(), label: 'Graphit', description: '', price: 0, available: true, isDefault: false, hex: '#2b2c30', requires: [] },
-    { id: id(), label: 'Sand', description: '', price: 0, available: true, isDefault: false, hex: '#d6c8b2', requires: [] },
+    { id: id(), label: 'Schwarz', description: 'Wie das echte Gerät: dunkles Gehäuse, schwarze Glasfront.', price: 0, available: true, isDefault: true, hex: '#16171a', requires: [] },
+    { id: id(), label: 'Weiß', description: 'Helles Gehäuse für helle Räume.', price: 0, available: true, isDefault: false, hex: '#ecebe6', requires: [] },
+    { id: id(), label: 'Sand', description: 'Warmes, helles Beige. Passt zu Holz und hellen Wänden.', price: 0, available: true, isDefault: false, hex: '#cdb999', requires: [] },
   ]);
 
   // ---------- Display ----------
@@ -78,6 +78,16 @@ function seedData() {
     groups: [{ id: id(), name: 'Ausführung', description: 'Gilt für alle Teile im Set.', type: 'single', required: true, display: 'swatch', visualRole: 'body', options: finishes() }],
   });
 
+  // Version 6: Gutscheinkarte (der Code wird nach Zahlungseingang freigeschaltet)
+  const gv = v => ({ id: id(), label: `${v} €`, description: '', price: v - 25, available: true, isDefault: v === 50, requires: [] });
+  const pGift = product({
+    name: 'AYVO Gutscheinkarte', slug: 'ayvo-gutscheinkarte', categoryId: cAcc.id, visual: 'none', price: 25, availability: 'in_stock', giftCard: true, devData: false,
+    short: 'Das Geschenk für ein smartes Zuhause.',
+    description: 'Mit der AYVO Gutscheinkarte verschenkst du Guthaben für den AYVO Store. Den Code bekommst du nach Zahlungseingang auf deiner Bestellseite und kannst ihn an der Kasse einlösen.',
+    features: ['Guthaben für den ganzen AYVO Store', 'Mehrmals einlösbar, bis das Guthaben aufgebraucht ist', 'Code direkt auf der Bestellseite'],
+    groups: [{ id: id(), name: 'Wert', description: 'Wie viel Guthaben soll auf die Karte?', type: 'single', required: true, display: 'card', visualRole: null, options: [gv(25), gv(50), gv(100), gv(250)] }],
+  });
+
   pDisplay.related = [pWall.id, pStand.id, pSet.id];
   pWall.related = [pDisplay.id, pStand.id];
   pStand.related = [pDisplay.id, pWall.id];
@@ -85,20 +95,19 @@ function seedData() {
 
   return {
     categories: [cDisplay, cMount, cStand, cBundle, cAcc],
-    products: [pDisplay, pWall, pStand, pSet],
+    products: [pDisplay, pWall, pStand, pSet, pGift],
     media: [], orders: [], users: [], sessions: [], audit: [], messages: [],
     counters: { order: 0 },
     home: defaultHome(),
     payment: require('./payments').defaultPayment(),
     paymentSecrets: {},
     settings: {
-      previewBanner: 'Vorschau-Shop: Alle Produkte, Preise und Angaben sind Beispieldaten. Bestellungen sind unverbindliche Anfragen, es wird nichts bezahlt.',
+      previewBanner: 'Alle Bilder sind Demo-Darstellungen. Das echte Produkt kann anders aussehen.',
       currency: 'EUR',
       vatRate: 19,
       pricesIncludeVat: true,
       shippingMethods: [
         { id: 'standard', label: 'Standardversand', price: 4.9, freeFrom: 99 },
-        { id: 'abholung', label: 'Abholung nach Absprache', price: 0, freeFrom: null },
       ],
       paymentProvider: 'none',
       contact: { email: PLACEHOLDER, phone: PLACEHOLDER, address: PLACEHOLDER },

@@ -1,0 +1,4 @@
+{
+  "hinweis": "Verschlüsseltes Start-Passwort (scrypt-Hash) für das Team-Panel. Gilt nur beim allerersten Start, danach muss es geändert werden.",
+  "passwordHash": "scrypt$16384$8$1$tOALv47ZQ+j24DTiB9SvqA==$hTviQVzVMXmJc+YbeBXUtULkV2mR1r2SxvPSOVvB2/IoBViCAFpM7lsBDm6Px8Kv1PR6jJWgWaYb4MMUp83pdw=="
+}

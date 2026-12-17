@@ -14,7 +14,7 @@
   const V = window.AyvoVisual; const has3D = V && V.supported();
   const STATUS = { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert' };
   const AVAIL = { in_stock: 'Verfügbar', preorder: 'Vorbestellbar', out_of_stock: 'Ausverkauft', coming_soon: 'Demnächst' };
-  const VISUAL = { display: 'Smart-Home-Display', wallmount: 'Wandhalterung', stand: 'Standfuß', bundle: 'Set', none: 'Kein 3D-Konzeptbild' };
+  const VISUAL = { display: 'Smart-Home-Display', mini: 'Smart-Home-Display Mini', wallmount: 'Wandhalterung', stand: 'Standfuß', bundle: 'Set', none: 'Kein 3D-Konzeptbild' };
   const ORDER = { neu: 'Neu', bestaetigt: 'Bestätigt', in_bearbeitung: 'In Bearbeitung', versandbereit: 'Versandbereit', versendet: 'Versendet', abgeschlossen: 'Abgeschlossen', storniert: 'Storniert' };
   const PAY = { keine_zahlung: 'Keine Zahlung (Anfrage)', offen: 'Offen', bezahlt: 'Bezahlt', erstattet: 'Erstattet' };
 
@@ -41,6 +41,48 @@
   }
   let tt;
   function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.style.background = bad ? '#8a1c15' : ''; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), bad ? 5000 : 2800); }
+  /* E-Mail-Bestätigung: Status + Test-Mail. Der Resend-Schlüssel steht NIE im Browser,
+     sondern in .env (Server) bzw. in den Netlify-Umgebungsvariablen. */
+  const NF = '/.netlify/functions/bestellbestaetigung';
+  /* Test-Mail über EmailJS mit Beispiel-Bestellung */
+  async function emailjsTest(v, to) {
+    const P = window.AyvoPricing; const win = P.deliveryWindow({ minDays: +$('#dmin').value || 0, maxDays: +$('#dmax').value || 0 }, $('#ld').value || null);
+    const params = { to_email: to, to_name: 'Team', order_number: 'AY-TEST-00000', order_type: 'Anfrage', intro: 'das ist eine Test-Mail aus deinem Ayvo-Admin. So sieht die Bestätigung für Kunden aus.', items: '1 × AYVO Smart-Home-Display (Beispiel): 0,00 €', items_html: '<tr><td class="u-716b3d">1 × AYVO Smart-Home-Display (Beispiel)</td><td class="u-0c6ce6">0,00 €</td></tr>', shipping: 'kostenlos', total: '0,00 €', delivery: P.formatDelivery(win), address: 'Musterstraße 1, 12345 Musterstadt, Deutschland', gift: '', bank_info: '', reply_to: '', shop_name: 'Ayvo' };
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ service_id: v.serviceId, template_id: v.templateId, user_id: v.publicKey, template_params: params }) });
+      if (!r.ok) throw new Error((await r.text().catch(() => '')).slice(0, 140) || 'Fehler ' + r.status);
+    } finally { clearTimeout(tm); }
+  }
+
+  async function mailStatus() {
+    const box = $('#mailStat'); if (!box) return;
+    const demo = !!window.AYVO_DEMO;
+    let st = { active: false, reachable: true };
+    try {
+      if (demo) {
+        if (!/^https?:$/.test(location.protocol)) st.reachable = false;
+        else { const r = await fetch(NF, { cache: 'no-store' }); const ct = r.headers.get('content-type') || ''; if (r.ok && ct.includes('json')) st = { ...(await r.json()), reachable: true }; else st.reachable = false; }
+      } else st = { ...(await api('/api/team/mail')), reachable: true };
+    } catch { st.reachable = false; }
+    const where = demo ? 'Netlify → Site configuration → Environment variables' : 'die Datei .env (danach Shop neu starten)';
+    if (!st.active) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = st.active
+      ? `<p><span class="pill published">E-Mail aktiv</span> Kunden bekommen nach der Bestellung automatisch eine Bestätigung.${st.copyTo ? ` Kopie an ${esc(st.copyTo)}.` : ''}</p>
+         <p class="hint">Solange deine Domain bei Resend nicht bestätigt ist, kommen E-Mails nur an deine eigene Resend-Adresse an (Test-Modus).</p>
+         <div class="u-5371db row">${demo ? '' : '<input class="u-c3b421 in" id="mtTo" type="email" placeholder="deine@email.de" aria-label="Test-Mail an">'}<button type="button" class="btn ghost sm" id="mtBtn">Test-Mail senden</button><span class="small" id="mtOut" role="status"></span></div>`
+      : `<p><span class="pill draft">E-Mail aus</span> ${st.reachable ? `Trage <code>RESEND_API_KEY</code> und <code>MAIL_FROM</code> in ${where} ein.` : demo ? 'Die E-Mail-Funktion ist hier nicht erreichbar. Sie läuft nur, wenn die Seite über GitHub oder die Netlify-CLI veröffentlicht wurde (nicht per Drag &amp; Drop oder als Datei).' : 'Status konnte nicht geladen werden.'}</p>
+         <p class="hint">Ohne E-Mail läuft alles normal weiter: Der Kunde sieht seine Bestätigung mit Lieferzeitraum auf der Danke-Seite. Anleitung: README, Abschnitt „E-Mail-Bestätigung“.</p>`;
+    $('#mtBtn')?.addEventListener('click', e => busy(e.currentTarget, async () => {
+      const out = $('#mtOut'); out.textContent = '';
+      try {
+        if (demo) { const r = await fetch(NF, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ test: true }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Fehler'); out.textContent = `Gesendet an ${j.to}. Schau ins Postfach.`; }
+        else { await api('/api/team/mail/test', { method: 'POST', body: { to: $('#mtTo').value.trim() } }); out.textContent = 'Gesendet. Schau ins Postfach.'; }
+      } catch (err) { out.textContent = err.message; }
+    }));
+  }
+
   async function busy(btn, fn) {
     if (btn.disabled) return; const txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + txt;
     try { return await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; btn.innerHTML = txt; }
@@ -49,18 +91,19 @@
   /* ---------------- Anmeldung ---------------- */
   function show(id) { ['login', 'forcePw', 'shell'].forEach(x => { $('#' + x).hidden = x !== id; }); }
   function showLogin() { show('login'); setTimeout(() => $('#pw').focus(), 30); }
+  let me = null;
   async function boot() {
-    const me = await api('/api/team/me');
+    me = await api('/api/team/me');
     if (!me.loggedIn) { showLogin(); if (!me.setupDone) $('#loginErr').textContent = 'Der Team-Zugang ist noch nicht eingerichtet. Trage INITIAL_TEAM_PASSWORD in die Datei .env ein und starte den Server neu (siehe README).'; return; }
     csrf = me.csrf;
     if (me.mustChangePassword) { show('forcePw'); $('#fCur').focus(); return; }
-    show('shell'); route();
+    show('shell'); window.AyvoTeamExtras?.boot?.(me); route();
   }
   $('#loginForm').addEventListener('submit', e => {
     e.preventDefault();
     busy($('#loginBtn'), async () => {
       $('#loginErr').textContent = '';
-      try { const r = await api('/api/team/login', { method: 'POST', body: { password: $('#pw').value } }); $('#pw').value = ''; csrf = r.csrf; await boot(); }
+      try { const r = await api('/api/team/login', { method: 'POST', body: { password: $('#pw').value, username: $('#un')?.value.trim() || '' } }); $('#pw').value = ''; csrf = r.csrf; await boot(); }
       catch (err) { $('#loginErr').textContent = err.message; $('#pw').select(); }
     });
   });
@@ -79,9 +122,11 @@
 
   /* ---------------- Router ---------------- */
   let leaveGuard = null;
+  let lastHash = location.hash;
   window.addEventListener('hashchange', () => {
-    if (leaveGuard && !leaveGuard()) return;
-    leaveGuard = null; route();
+    // Bugfix 6.1: „Abbrechen“ beim Verlassen setzt die Adresse zurück (sonst passt Menü/URL nicht mehr zur Seite)
+    if (leaveGuard && !leaveGuard()) { history.replaceState(null, '', lastHash || '#/'); return; }
+    lastHash = location.hash; leaveGuard = null; route();
   });
   window.addEventListener('beforeunload', e => { if (leaveGuard && dirty) { e.preventDefault(); e.returnValue = ''; } });
   let dirty = false;
@@ -90,7 +135,7 @@
     const h = location.hash.replace(/^#\/?/, '');
     const [a, b] = h.split('/');
     $$('#sideNav a').forEach(x => x.toggleAttribute('aria-current', x.dataset.nav === (a.split('?')[0] === 'bestellungen' ? 'bestellungen' : a === 'produkt' ? (b === 'neu' ? 'neu' : 'produkte') : a === 'bestellung' ? 'bestellungen' : a || '')));
-    main.innerHTML = '<div class="skel" style="height:160px;border-radius:18px"></div>';
+    main.innerHTML = '<div class="u-ad312a skel"></div>';
     refreshCounts();
     try {
       if (!a) await pDashboard();
@@ -106,7 +151,9 @@
       else if (a === 'medien') await pMedia();
       else if (a === 'einstellungen') await pSettings();
       else if (a === 'sicherheit') await pSecurity();
+      else if (window.AyvoTeamExtras && window.AyvoTeamExtras.pages[a]) await window.AyvoTeamExtras.pages[a](b);
       else main.innerHTML = '<h1>Nicht gefunden</h1>';
+      await window.AyvoTeamExtras?.after?.(a, b);
     } catch (e) { if (e.status !== 401) main.innerHTML = `<div class="panel"><h2>Fehler</h2><p>${esc(e.message)}</p></div>`; }
     main.focus({ preventScroll: true }); window.scrollTo(0, 0);
   }
@@ -172,7 +219,7 @@
             [pay.available.includes('vorkasse'), `Zahlung eingerichtet${pay.available.includes('vorkasse') ? ' (Vorkasse aktiv)' : ' (nur Anfragen)'}`, '#/zahlung']]
             .map(([ok, t, l]) => `<li><i class="${ok ? 'y' : 'n'}">${ok ? '✓' : '!'}</i>${l && !ok ? `<a href="${l}">${t}</a>` : t}</li>`).join('')}
         </ul>
-        <p class="small muted" style="margin-top:12px">Kunden können zahlen mit: <b>${esc(d.paymentAvailable.join(', '))}</b></p></div>
+        <p class="u-002535 small muted">Kunden können zahlen mit: <b>${esc(d.paymentAvailable.join(', '))}</b></p></div>
       </div>
       ${d.lowStock.length ? `<div class="panel"><h2>Niedriger Lagerbestand</h2>${d.lowStock.map(x => `<p><a href="#/produkt/${x.id}">${esc(x.name)}</a> – noch ${x.stock}</p>`).join('')}</div>` : ''}`;
   }
@@ -206,6 +253,19 @@
           </div>
           <p class="hint">Diese Bankdaten sieht der Kunde nach der Bestellung. Sobald das Geld da ist: Bestellung öffnen → „Zahlung eingegangen“.</p></section>
 
+        <section class="panel pay-card pay-mollie"><div class="pay-h"><div><h2>Mollie <span class="u-8b6852 pill ok">neu</span></h2><p class="muted small">PayPal, Kreditkarte, Apple Pay, Klarna, SEPA – Kunde bezahlt auf der sicheren Mollie-Seite.</p></div>${sw('mollie')}</div>
+          <p class="state">${st('mollie')} ${esc(v.status.mollie.text)}</p>
+          <div class="grid2">
+            <div class="full"><label class="fl">Art der Anbindung</label>
+              <label class="radio-line"><input type="radio" name="ml-mode" value="api" ${c.mollie.mode !== 'link' ? 'checked' : ''}> <span><b>Automatisch (empfohlen)</b> – genauer Betrag, Status „bezahlt“ kommt automatisch. Braucht den geheimen API-Key ${window.AYVO_DEMO ? 'in Netlify (siehe unten)' : 'auf dem Server'}.</span></label>
+              <label class="radio-line"><input type="radio" name="ml-mode" value="link" ${c.mollie.mode === 'link' ? 'checked' : ''}> <span><b>Einfacher Zahlungslink</b> – ohne Schlüssel. Kunde tippt den Betrag selbst ein, du prüfst die Zahlung von Hand.</span></label></div>
+            <div class="full" id="ml-linkbox"><label class="fl" for="ml-l">Mollie-Zahlungslink (wiederverwendbar, „Kunde legt Betrag fest“)</label><input class="in mono" id="ml-l" value="${esc(c.mollie.link || '')}" placeholder="https://payment-links.mollie.com/payment/…" spellcheck="false"><p class="hint">In Mollie: Zahlungslinks → Neuer Link → Betrag: „Kunde legt den Preis fest“ → wiederverwendbar → Link kopieren.</p></div>
+            <div class="full"><label class="fl" for="ml-t">Text für Kunden (welche Zahlarten)</label><input class="in" id="ml-t" value="${esc(c.mollie.methods || '')}" maxlength="120"></div>
+            ${window.AYVO_DEMO ? `<div class="full mollie-help"><p><b>So kommt der API-Key sicher zu Netlify</b> (der Key darf nie in den Website-Code):</p><ol class="small"><li>Bei <b>mollie.com</b> anmelden → Entwickler → API-Schlüssel → <b>Test-API-Key</b> kopieren (beginnt mit <code>test_</code>).</li><li>In <b>Netlify</b>: deine Seite → <b>Project configuration → Environment variables → Add a variable</b>.</li><li>Key: <code>MOLLIE_API_KEY</code> · Value: dein Key → <b>Create variable</b>.</li><li>Die Seite einmal <b>neu veröffentlichen</b>. <b>Wichtig:</b> Die Mollie-Funktion läuft nur, wenn Netlify die Seite <b>über GitHub</b> baut – reines Drag &amp; Drop baut keine Funktionen (Anleitung: README, „Mollie auf Netlify“). Ohne GitHub: oben „Einfacher Zahlungslink“ nehmen.</li><li>Hier auf <b>„Verbindung testen“</b> klicken. Klappt das, Mollie einschalten und speichern.</li></ol><button type="button" class="btn ghost sm" id="mlTest">Verbindung testen</button> <span class="small" id="mlTestRes" role="status"></span><p class="hint">Später für echtes Geld: in Mollie den <b>Live-Key</b> (<code>live_…</code>) nehmen und in Netlify austauschen.</p></div>`
+              : location.protocol === 'file:' ? '<p class="full hint bad">In der HTML-Datei gibt es keinen Server – hier geht nur „Einfacher Zahlungslink“.</p>'
+              : sec('mollie', 'apiKey', 'Mollie API-Key', 'test_… oder live_…')}
+          </div></section>
+
         <section class="panel pay-card"><div class="pay-h"><div><h2>Stripe</h2><p class="muted small">Karte, Apple Pay, Google Pay. ${esc(v.status.stripe.hint)}</p></div>${sw('stripe')}</div>
           <p class="state">${st('stripe')} ${esc(v.status.stripe.text)}</p>
           <div class="grid2">
@@ -224,23 +284,33 @@
           </div></section>
       </div>
       <div class="panel calm"><p class="small"><b>Ehrlich:</b> Stripe und PayPal sind vorbereitet – die Schlüssel werden sicher gespeichert, aber die eigentliche Anbindung (Bezahlseite + Rückmeldung „bezahlt“) muss noch programmiert werden. Bis dahin bekommen Kunden diese Optionen nicht angezeigt, und keine Zahlung wird automatisch als „bezahlt“ markiert. Details im README, Abschnitt „Zahlung“.</p></div>
-      <div class="savebar"><span class="muted small" id="pDirty" style="margin-right:auto;align-self:center"></span><button type="button" class="btn primary" id="pSave">Zahlung speichern</button></div>`;
+      <div class="savebar"><span class="u-6129ef muted small" id="pDirty"></span><button type="button" class="btn primary" id="pSave">Zahlung speichern</button></div>`;
     dirty = false; leaveGuard = () => !dirty || confirm('Es gibt ungespeicherte Änderungen. Trotzdem verlassen?');
-    main.addEventListener('input', () => { dirty = true; $('#pDirty').textContent = 'Ungespeicherte Änderungen'; });
+    main.addEventListener('input', function onIn() { const d = $('#pDirty'); if (!d) return main.removeEventListener('input', onIn); dirty = true; d.textContent = 'Ungespeicherte Änderungen'; });
     $$('[data-en]').forEach(x => x.addEventListener('change', () => { x.parentElement.querySelector('b').textContent = x.checked ? 'An' : 'Aus'; }));
     const ibanOk = s => { s = s.replace(/\s+/g, '').toUpperCase(); if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false; const r = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, ch => String(ch.charCodeAt(0) - 55)); let m = 0; for (const ch of r) m = (m * 10 + +ch) % 97; return m === 1; };
     const checkIban = () => { const val = $('#vk-i').value.trim(); const h = $('#ibanHint'); h.textContent = !val ? '' : ibanOk(val) ? '✓ IBAN sieht gültig aus' : 'Diese IBAN ist ungültig (Prüfziffer stimmt nicht).'; h.className = 'hint ' + (!val ? '' : ibanOk(val) ? 'good' : 'bad'); };
     $('#vk-i').addEventListener('input', checkIban); checkIban();
+    const mlMode = () => $('input[name=ml-mode]:checked')?.value || 'api';
+    const mlShow = () => { $('#ml-linkbox').hidden = mlMode() !== 'link'; }; mlShow();
+    $$('input[name=ml-mode]').forEach(r => r.addEventListener('change', mlShow));
+    $('#mlTest')?.addEventListener('click', async () => {
+      const out = $('#mlTestRes'); out.textContent = 'Prüfe …';
+      try { const r = await fetch('/.netlify/functions/mollie?check=1'); const ct = r.headers.get('content-type') || ''; if (!ct.includes('json')) throw new Error('Die Mollie-Funktion läuft noch nicht auf Netlify (siehe README, „Mollie“ – Netlify mit GitHub verbinden).'); const j = await r.json();
+        out.className = 'small ' + (j.ok ? 'good' : 'bad'); out.textContent = j.ok ? `✓ Verbunden (${j.mode === 'live' ? 'LIVE – echtes Geld' : 'Testmodus'}). Jetzt Mollie einschalten und speichern.` : (j.error || 'Kein API-Key in Netlify gefunden.'); }
+      catch (err) { out.className = 'small bad'; out.textContent = err.message; }
+    });
     $('#pSave').addEventListener('click', e => busy(e.currentTarget, async () => {
       const en = k => $(`[data-en="${k}"]`).checked;
-      const secrets = { stripe: { secretKey: $('#s-stripe-secretKey').value, webhookSecret: $('#s-stripe-webhookSecret').value }, paypal: { secret: $('#s-paypal-secret').value } };
-      const clear = { stripe: { secretKey: !!$('#c-stripe-secretKey')?.checked, webhookSecret: !!$('#c-stripe-webhookSecret')?.checked }, paypal: { secret: !!$('#c-paypal-secret')?.checked } };
+      const secrets = { stripe: { secretKey: $('#s-stripe-secretKey').value, webhookSecret: $('#s-stripe-webhookSecret').value }, paypal: { secret: $('#s-paypal-secret').value }, mollie: { apiKey: $('#s-mollie-apiKey')?.value || '' } };
+      const clear = { stripe: { secretKey: !!$('#c-stripe-secretKey')?.checked, webhookSecret: !!$('#c-stripe-webhookSecret')?.checked }, paypal: { secret: !!$('#c-paypal-secret')?.checked }, mollie: { apiKey: !!$('#c-mollie-apiKey')?.checked } };
       try {
         await api('/api/team/payment', { method: 'PUT', body: {
           anfrage: { enabled: en('anfrage') },
           vorkasse: { enabled: en('vorkasse'), accountHolder: $('#vk-h').value, iban: $('#vk-i').value, bic: $('#vk-b').value, bankName: $('#vk-n').value, days: +$('#vk-d').value || 7 },
           stripe: { enabled: en('stripe'), mode: $('#st-m').value, publishableKey: $('#st-p').value.trim() },
           paypal: { enabled: en('paypal'), mode: $('#pp-m').value, clientId: $('#pp-c').value.trim() },
+          mollie: { enabled: en('mollie'), mode: mlMode(), link: $('#ml-l').value.trim(), methods: $('#ml-t').value.trim() },
           secrets, clear } });
         dirty = false; toast('Zahlung gespeichert.'); refreshCounts(true); pPayment();
       } catch (err) { toast(err.message, true); }
@@ -269,7 +339,7 @@
         <td><span class="pill ${p.status}">${STATUS[p.status]}</span></td>
         <td>${AVAIL[p.availability]}${p.stock != null ? ` <span class="small muted">(${p.stock})</span>` : ''}</td>
         <td class="small muted">${dt(p.updatedAt)}</td>
-        <td style="white-space:nowrap"><a class="btn ghost sm" href="#/produkt/${p.id}">Bearbeiten</a> <button class="btn ghost sm" data-dup="${p.id}">Duplizieren</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Keine Produkte gefunden.</td></tr>';
+        <td class="u-4ddbe9"><a class="btn ghost sm" href="#/produkt/${p.id}">Bearbeiten</a> <button class="btn ghost sm" data-dup="${p.id}">Duplizieren</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Keine Produkte gefunden.</td></tr>';
       $$('[data-dup]').forEach(b => b.addEventListener('click', () => busy(b, async () => { const c = await api(`/api/team/products/${b.dataset.dup}/duplicate`, { method: 'POST' }); toast('Kopie als Entwurf angelegt.'); go('/produkt/' + c.id); })));
     };
     ['q', 'fs', 'fc'].forEach(id => $('#' + id).addEventListener('input', draw));
@@ -291,7 +361,7 @@
 
     main.innerHTML = `
       <div class="head"><div><p class="small"><a href="#/produkte">← Produkte</a></p><h1>${isNew ? 'Neues Produkt' : esc(p.name)}</h1>${!isNew ? `<p class="muted small">Status: <span class="pill ${p.status}">${STATUS[p.status]}</span> · zuletzt geändert ${dt(p.updatedAt)}</p>` : ''}</div>
-        ${!isNew ? `<div class="row"><a class="btn ghost sm" target="_blank" rel="noopener" href="/produkt/${esc(p.slug)}${p.status !== 'published' ? '?vorschau=1' : ''}">Vorschau ↗</a><button class="btn ghost sm" id="dup">Duplizieren</button><button class="btn ghost sm" id="del" style="color:var(--bad)">Löschen</button></div>` : ''}</div>
+        ${!isNew ? `<div class="row"><a class="btn ghost sm" target="_blank" rel="noopener" href="/produkt/${esc(p.slug)}${p.status !== 'published' ? '?vorschau=1' : ''}">Vorschau ↗</a><button class="btn ghost sm" id="dup">Duplizieren</button><button class="u-12f507 btn ghost sm" id="del">Löschen</button></div>` : ''}</div>
       <div class="editor">
         <nav class="toc" aria-label="Abschnitte">${SECS.map(([k, t]) => `<a href="#" data-sec="${k}">${t}</a>`).join('')}</nav>
         <form id="ed" novalidate>
@@ -302,7 +372,7 @@
               <div><label class="fl" for="e-sku">SKU / Artikelnummer</label><input class="in" id="e-sku" data-k="sku" maxlength="60"></div>
               <div class="full"><label class="fl" for="e-short">Kurzbeschreibung</label><input class="in" id="e-short" data-k="short" maxlength="200"></div>
               <div><label class="fl" for="e-visual">3D-Konzeptbild</label><select class="in" id="e-visual" data-k="visual">${Object.entries(VISUAL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><p class="hint">Wird nur gezeigt, solange keine echten Fotos hochgeladen sind.</p></div>
-              <div><label class="fl"><input type="checkbox" data-k="devData" style="margin-right:6px">Als Beispieldaten kennzeichnen</label><p class="hint">Zeigt im Shop den Hinweis „Beispieldaten“.</p></div>
+              <div><label class="fl"><input type="checkbox" data-k="devData" class="u-487b71">Als Beispieldaten kennzeichnen</label><p class="hint">Zeigt im Shop den Hinweis „Beispieldaten“.</p></div>
             </div></section>
           <section class="panel sec" id="s-besch"><h2>2. Beschreibung</h2>
             <label class="fl" for="e-desc">Ausführliche Beschreibung</label><textarea class="in" id="e-desc" data-k="description" rows="8" maxlength="8000"></textarea>
@@ -310,23 +380,23 @@
           <section class="panel sec" id="s-preis"><h2>3. Preis und Verfügbarkeit</h2>
             <div class="grid3">
               <div><label class="fl" for="e-price">Basispreis (€, inkl. MwSt.) *</label><input class="in" id="e-price" type="number" step="0.01" min="0" data-k="price"></div>
-              <div><label class="fl" for="e-cmp">Vergleichspreis (€)</label><input class="in" id="e-cmp" type="number" step="0.01" min="0" data-k="comparePrice" placeholder="optional"></div>
+              <div><label class="fl" for="e-cmp">Alter Preis für Sale (€)</label><input class="in" id="e-cmp" type="number" step="0.01" min="0" data-k="comparePrice" placeholder="optional – wird durchgestrichen"><p class="hint">Nur eintragen, wenn der Preis gesenkt ist. Pflicht (Preisangabenverordnung): der alte Preis muss der niedrigste Preis der letzten 30 Tage sein.</p></div>
               <div><label class="fl" for="e-avail">Verfügbarkeit</label><select class="in" id="e-avail" data-k="availability">${Object.entries(AVAIL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-              <div><label class="fl"><input type="checkbox" id="e-track" style="margin-right:6px">Lagerbestand verwalten</label><input class="in" id="e-stock" type="number" min="0" step="1" placeholder="Stück" aria-label="Lagerbestand"></div>
+              <div><label class="fl"><input type="checkbox" id="e-track" class="u-487b71">Lagerbestand verwalten</label><input class="in" id="e-stock" type="number" min="0" step="1" placeholder="Stück" aria-label="Lagerbestand"></div>
             </div><p class="hint">Währung: EUR. Endpreis im Shop = Basispreis + gewählte Aufpreise.</p></section>
           <section class="panel sec" id="s-bilder"><h2>4. Bilder und Medien</h2>
             <div class="imgs" id="imgList"></div>
-            <div class="row" style="margin-top:14px"><label class="btn ghost sm" style="cursor:pointer">Bilder hochladen<input type="file" id="upl" accept="image/jpeg,image/png,image/webp" multiple hidden></label><button type="button" class="btn ghost sm" id="pick">Aus Mediathek wählen</button></div>
+            <div class="u-553a64 row"><label class="u-b202c6 btn ghost sm">Bilder hochladen<input type="file" id="upl" accept="image/jpeg,image/png,image/webp" multiple hidden></label><button type="button" class="btn ghost sm" id="pick">Aus Mediathek wählen</button></div>
             <p class="hint">Das erste Bild ist das Hauptbild. JPG, PNG oder WebP, max. 8 MB. Große Bilder werden vor dem Hochladen verkleinert. Bitte nur Bilder, die wirklich dieses Produkt zeigen.</p></section>
           <section class="panel sec" id="s-kat"><h2>5. Kategorie</h2>
-            <select class="in" id="e-cat" data-k="categoryId" style="max-width:360px"><option value="">Keine Kategorie</option>${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+            <select class="u-0894cd in" id="e-cat" data-k="categoryId"><option value="">Keine Kategorie</option>${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
             <p class="hint"><a href="#/kategorien">Kategorien verwalten</a></p></section>
-          <section class="panel sec" id="s-merk"><h2>6. Merkmale</h2><div id="featList"></div><button type="button" class="btn ghost sm" style="margin-top:10px" data-add="features">+ Merkmal</button>
-            <h2 style="margin-top:22px">Lieferumfang</h2><div id="boxList"></div><button type="button" class="btn ghost sm" style="margin-top:10px" data-add="inBox">+ Eintrag</button></section>
-          <section class="panel sec" id="s-tech"><h2>7. Technische Daten</h2><div id="specList"></div><button type="button" class="btn ghost sm" style="margin-top:10px" data-add="specs">+ Zeile</button>
+          <section class="panel sec" id="s-merk"><h2>6. Merkmale</h2><div id="featList"></div><button type="button" class="u-5371db btn ghost sm" data-add="features">+ Merkmal</button>
+            <h2 class="u-b89a77">Lieferumfang</h2><div id="boxList"></div><button type="button" class="u-5371db btn ghost sm" data-add="inBox">+ Eintrag</button></section>
+          <section class="panel sec" id="s-tech"><h2>7. Technische Daten</h2><div id="specList"></div><button type="button" class="u-5371db btn ghost sm" data-add="specs">+ Zeile</button>
             <p class="hint">Nur bestätigte Angaben eintragen. Leer lassen ist besser als raten.</p>
-            <h2 style="margin-top:22px">FAQ / Hinweise</h2><div id="faqList"></div><button type="button" class="btn ghost sm" style="margin-top:10px" data-add="faq">+ Frage</button>
-            <h2 style="margin-top:22px">Passende Produkte</h2><select class="in" id="e-rel" multiple size="4" aria-label="Passende Produkte">${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><p class="hint">Mehrfachauswahl mit Strg/Cmd.</p></section>
+            <h2 class="u-b89a77">FAQ / Hinweise</h2><div id="faqList"></div><button type="button" class="u-5371db btn ghost sm" data-add="faq">+ Frage</button>
+            <h2 class="u-b89a77">Passende Produkte</h2><select class="in" id="e-rel" multiple size="4" aria-label="Passende Produkte">${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><p class="hint">Mehrfachauswahl mit Strg/Cmd.</p></section>
           <section class="panel sec" id="s-var"><h2>8. Varianten</h2>
             <p>Varianten wie <b>Farbe oder Gehäuseausführung</b> legst du im Konfigurator (Abschnitt 9) als Gruppe mit Darstellung „Farbfelder“ an. So hat jede Variante eigenen Aufpreis, Verfügbarkeit und Vorauswahl, und die 3D-Ansicht färbt sich passend ein.</p></section>
           <section class="panel sec" id="s-konf"><h2>9. Konfigurator <button type="button" class="btn ghost sm" id="addGroup">+ Optionsgruppe</button></h2>
@@ -335,14 +405,22 @@
           <section class="panel sec" id="s-seo"><h2>10. SEO</h2>
             <div class="grid2"><div><label class="fl" for="e-st">SEO-Titel <span id="stc" class="muted"></span></label><input class="in" id="e-st" data-k="seoTitle" maxlength="70"></div>
             <div><label class="fl" for="e-sd">SEO-Beschreibung <span id="sdc" class="muted"></span></label><input class="in" id="e-sd" data-k="seoDescription" maxlength="170"></div></div></section>
+          <section class="panel" id="sec-v6"><h2>Video, Gutschein &amp; Englisch</h2>
+            <div class="grid2">
+              <div class="full"><label class="fl" for="e-vid">Produktvideo (YouTube-, Vimeo- oder .mp4-Link)</label><input class="in" id="e-vid" data-k="video" placeholder="https://www.youtube.com/watch?v=…" maxlength="300"><p class="hint">Erscheint als Knopf „Produktvideo ansehen“ unter dem Bild. YouTube/Vimeo laden erst beim Klick (Datenschutz).</p></div>
+              <div class="full"><label class="fl"><input type="checkbox" data-k="giftCard" class="u-487b71">Das ist eine Gutscheinkarte</label><p class="hint">Der Preis ist der Gutscheinwert. Nach Zahlungseingang bekommt der Kunde einen Code auf seiner Bestellseite.</p></div>
+              <div><label class="fl" for="e-enn">Name (Englisch)</label><input class="in" id="e-enn" data-en="name" maxlength="120"></div>
+              <div><label class="fl" for="e-ens">Kurzbeschreibung (Englisch)</label><input class="in" id="e-ens" data-en="short" maxlength="200"></div>
+              <div class="full"><label class="fl" for="e-end">Beschreibung (Englisch)</label><textarea class="in" id="e-end" data-en="description" rows="4" maxlength="8000"></textarea><p class="hint">Leer lassen = im englischen Shop steht der deutsche Text.</p></div>
+            </div></section>
           <section class="panel sec" id="s-status"><h2>11. Veröffentlichungsstatus</h2>
-            <div class="row">${Object.entries(STATUS).map(([k, v]) => `<label class="radio-card" style="margin:0"><span><input type="radio" name="st" value="${k}">${v}</span></label>`).join('')}</div>
+            <div class="row">${Object.entries(STATUS).map(([k, v]) => `<label class="u-1386d5 radio-card"><span><input type="radio" name="st" value="${k}">${v}</span></label>`).join('')}</div>
             <p class="hint">Nur veröffentlichte Produkte erscheinen im Shop. Archivierte bleiben gespeichert, sind aber unsichtbar.</p></section>
-          <div class="savebar"><span class="muted small" id="dirtyNote" style="margin-right:auto;align-self:center"></span>
+          <div class="savebar"><span class="u-6129ef muted small" id="dirtyNote"></span>
             <button type="button" class="btn ghost" id="saveDraft">Als Entwurf speichern</button>
             <button type="button" class="btn primary" id="savePub">Speichern${p.status === 'published' ? '' : ' & veröffentlichen'}</button></div>
         </form>
-        <aside class="pv"><div class="panel"><h2>Vorschau</h2><div class="img" id="pvImg"></div><p style="margin-top:12px"><b id="pvName"></b></p><p class="muted small" id="pvShort"></p><p style="margin-top:8px" id="pvPrice"></p><div id="pvCfg" class="small muted" style="margin-top:8px"></div></div></aside>
+        <aside class="pv"><div class="panel"><h2>Vorschau</h2><div class="img" id="pvImg"></div><p class="u-002535"><b id="pvName"></b></p><p class="muted small" id="pvShort"></p><p class="u-d43169" id="pvPrice"></p><div id="pvCfg" class="u-d43169 small muted"></div></div></aside>
       </div>`;
 
     const ed = $('#ed');
@@ -358,6 +436,7 @@
         markDirty(); preview();
       });
     });
+    $$('[data-en]', ed).forEach(inp => { inp.value = (p.en || {})[inp.dataset.en] || ''; inp.addEventListener('input', () => markDirty()); });
     $('#e-track').checked = p.stock != null; $('#e-stock').value = p.stock ?? ''; $('#e-stock').disabled = p.stock == null;
     $('#e-track').addEventListener('change', e => { $('#e-stock').disabled = !e.target.checked; p.stock = e.target.checked ? (+$('#e-stock').value || 0) : null; if (e.target.checked && $('#e-stock').value === '') $('#e-stock').value = 0; markDirty(); });
     $('#e-stock').addEventListener('input', e => { p.stock = Math.max(0, Math.floor(+e.target.value || 0)); markDirty(); });
@@ -415,9 +494,9 @@
           <div><label class="fl">Auswahl</label><select class="in" data-gk="type"><option value="single" ${g.type === 'single' ? 'selected' : ''}>Eine Option</option><option value="multi" ${g.type === 'multi' ? 'selected' : ''}>Mehrere Optionen</option></select></div>
           <div><label class="fl">Darstellung</label><select class="in" data-gk="display"><option value="card" ${g.display === 'card' ? 'selected' : ''}>Karten</option><option value="swatch" ${g.display === 'swatch' ? 'selected' : ''} ${g.type === 'multi' ? 'disabled' : ''}>Farbfelder</option></select></div>
           <div><label class="fl">Wirkt auf 3D</label><select class="in" data-gk="visualRole"><option value="">Nein</option><option value="body" ${g.visualRole === 'body' ? 'selected' : ''}>Gehäusefarbe</option><option value="mount" ${g.visualRole === 'mount' ? 'selected' : ''}>Montageart</option></select></div>
-          <div class="row" style="gap:6px"><button type="button" class="mini" data-gmv="-1" ${gi ? '' : 'disabled'} aria-label="Gruppe nach oben">↑</button><button type="button" class="mini" data-gmv="1" ${gi < p.groups.length - 1 ? '' : 'disabled'} aria-label="Gruppe nach unten">↓</button><button type="button" class="mini del" data-grm aria-label="Gruppe löschen">✕</button></div>
+          <div class="u-959bb5 row"><button type="button" class="mini" data-gmv="-1" ${gi ? '' : 'disabled'} aria-label="Gruppe nach oben">↑</button><button type="button" class="mini" data-gmv="1" ${gi < p.groups.length - 1 ? '' : 'disabled'} aria-label="Gruppe nach unten">↓</button><button type="button" class="mini del" data-grm aria-label="Gruppe löschen">✕</button></div>
         </div>
-        <div class="flags" style="margin-top:10px"><label><input type="checkbox" data-gk="required" ${g.required ? 'checked' : ''}> Pflichtauswahl</label></div>
+        <div class="u-5371db flags"><label><input type="checkbox" data-gk="required" ${g.required ? 'checked' : ''}> Pflichtauswahl</label></div>
         ${g.options.map((o, oi) => `<div class="opt-row" data-o="${oi}">
           ${g.display === 'swatch' ? `<input type="color" data-ok="hex" value="${esc(o.hex || '#cccccc')}" aria-label="Farbe">` : '<span></span>'}
           <input class="in" data-ok="label" value="${esc(o.label)}" placeholder="Name der Option" aria-label="Name der Option">
@@ -427,8 +506,8 @@
           <div class="flags"><label><input type="checkbox" data-ok="available" ${o.available ? 'checked' : ''}> verfügbar</label><label><input type="checkbox" data-ok="isDefault" ${o.isDefault ? 'checked' : ''}> vorausgewählt</label>
             <button type="button" class="mini" data-omv="-1" ${oi ? '' : 'disabled'} aria-label="Option nach oben">↑</button><button type="button" class="mini del" data-orm aria-label="Option löschen">✕</button></div>
         </div>`).join('')}
-        <button type="button" class="btn ghost sm" data-oadd style="margin-top:10px">+ Option</button>
-      </div>`).join('') || '<p class="muted small" style="margin-top:12px">Noch keine Optionen. Ohne Konfigurator wird das Produkt zum Basispreis verkauft.</p>';
+        <button type="button" class="u-5371db btn ghost sm" data-oadd>+ Option</button>
+      </div>`).join('') || '<p class="u-002535 muted small">Noch keine Optionen. Ohne Konfigurator wird das Produkt zum Basispreis verkauft.</p>';
 
       $$('#groups [data-g]').forEach(card => {
         const g = p.groups[card.dataset.g];
@@ -485,6 +564,7 @@
 
     /* --- Speichern --- */
     async function save(status, btn) {
+      p.en = { ...(p.en || {}) }; $$('[data-en]').forEach(x => { p.en[x.dataset.en] = x.value; });
       const body = { ...p, status: status || p.status }; delete body._slugTouched; delete body.imageUrls;
       if (!body.name.trim()) { toast('Bitte einen Produktnamen eingeben.', true); $('#e-name').focus(); return; }
       if (body.groups.some(g => !g.name.trim() || g.options.some(o => !o.label.trim()))) { toast('Bitte allen Optionsgruppen und Optionen einen Namen geben.', true); $('#s-konf').scrollIntoView(); return; }
@@ -530,7 +610,7 @@
   }
   function pickMedia(media, onPick) {
     const d = document.createElement('div'); d.className = 'picker'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Bild aus Mediathek wählen');
-    d.innerHTML = `<div class="picker-in"><div class="head" style="margin-bottom:14px"><h1 style="font-size:22px">Mediathek</h1><button class="mini" data-x aria-label="Schließen">✕</button></div>
+    d.innerHTML = `<div class="picker-in"><div class="u-617963 head"><h1 class="u-b5ef88">Mediathek</h1><button class="mini" data-x aria-label="Schließen">✕</button></div>
       ${media.length ? `<div class="media-grid">${media.map(m => `<button data-m="${m.id}" title="${esc(m.originalName || '')}"><img src="${esc(m.url)}" alt="${esc(m.alt)}"></button>`).join('')}</div>` : '<p class="muted">Noch keine Bilder hochgeladen.</p>'}</div>`;
     document.body.appendChild(d);
     const close = () => d.remove();
@@ -547,9 +627,9 @@
     main.innerHTML = `<div class="head"><div><h1>Kategorien</h1><p class="muted">Sortierung: kleine Zahl zuerst.</p></div></div>
       <div class="panel tw"><table class="t"><thead><tr><th>Name</th><th>Slug</th><th>Beschreibung</th><th>Sortierung</th><th>Sichtbar</th><th>Produkte</th><th></th></tr></thead><tbody>
       ${cats.map(c => `<tr data-c="${c.id}"><td><input class="in" data-f="name" value="${esc(c.name)}" aria-label="Name"></td><td><input class="in" data-f="slug" value="${esc(c.slug)}" aria-label="Slug"></td>
-        <td><input class="in" data-f="description" value="${esc(c.description)}" aria-label="Beschreibung"></td><td><input class="in" data-f="sort" type="number" value="${c.sort}" style="width:80px" aria-label="Sortierung"></td>
+        <td><input class="in" data-f="description" value="${esc(c.description)}" aria-label="Beschreibung"></td><td><input class="u-8db8d8 in" data-f="sort" type="number" value="${c.sort}" aria-label="Sortierung"></td>
         <td><input type="checkbox" data-f="published" ${c.published ? 'checked' : ''} aria-label="Veröffentlicht"></td><td>${c.productCount}</td>
-        <td style="white-space:nowrap"><button class="btn ghost sm" data-save>Speichern</button> <button class="btn ghost sm" data-del style="color:var(--bad)">Löschen</button></td></tr>`).join('')}
+        <td class="u-4ddbe9"><button class="btn ghost sm" data-save>Speichern</button> <button class="u-12f507 btn ghost sm" data-del>Löschen</button></td></tr>`).join('')}
       </tbody></table></div>
       <div class="panel"><h2>Neue Kategorie</h2><div class="grid3"><input class="in" id="nName" placeholder="Name" aria-label="Name"><input class="in" id="nDesc" placeholder="Beschreibung" aria-label="Beschreibung"><button class="btn primary" id="nAdd">Anlegen</button></div></div>`;
     const read = tr => Object.fromEntries($$('[data-f]', tr).map(i => [i.dataset.f, i.type === 'checkbox' ? i.checked : i.type === 'number' ? +i.value : i.value]));
@@ -608,24 +688,25 @@
         ${o.paymentStatus === 'offen' ? '<button class="btn primary sm" id="markPaid">Zahlung eingegangen</button>' : ''}</div>
       <div class="grid2">
         <div class="panel"><h2>Kunde</h2><p><b>${esc(o.customer.firstName)} ${esc(o.customer.lastName)}</b><br><a href="mailto:${esc(o.customer.email)}">${esc(o.customer.email)}</a>${o.customer.phone ? '<br>' + esc(o.customer.phone) : ''}</p>
-          <div class="grid2" style="margin-top:14px"><div><p class="fl">Rechnungsadresse</p><p>${addr(o.billing)}</p></div><div><p class="fl">Lieferadresse</p><p>${addr(o.shippingAddress)}</p></div></div>
-          <p style="margin-top:12px"><span class="fl">Versandart</span>${esc(o.shippingMethod.label)}</p>${o.note ? `<p style="margin-top:12px"><span class="fl">Anmerkung des Kunden</span>${esc(o.note)}</p>` : ''}</div>
+          <div class="u-553a64 grid2"><div><p class="fl">Rechnungsadresse</p><p>${addr(o.billing)}</p></div><div><p class="fl">Lieferadresse</p><p>${addr(o.shippingAddress)}</p></div></div>
+          <p class="u-002535"><span class="fl">Versandart</span>${esc(o.shippingMethod.label)}</p>${o.note ? `<p class="u-002535"><span class="fl">Anmerkung des Kunden</span>${esc(o.note)}</p>` : ''}${o.delivery ? `<p class="u-002535"><span class="fl">Lieferzeitraum (dem Kunden genannt)</span>${esc(window.AyvoPricing.formatDelivery(o.delivery))}</p>` : ''}<p class="u-002535"><span class="fl">Bestätigungs-E-Mail</span>${o.mail === 'gesendet' ? 'gesendet' : o.mail === 'fehler' ? 'fehlgeschlagen' : 'keine (nicht eingerichtet)'}</p>${o.gift ? `<p class="u-002535"><span class="fl">Als Geschenk verpacken</span>${o.gift.message ? 'Grußkarte: „' + esc(o.gift.message) + '“' : 'Ohne Grußkarte'}</p>` : ''}</div>
         <div class="panel"><h2>Status</h2>
           <label class="fl" for="ost">Bestellstatus (Bearbeitung / Versand)</label><select class="in" id="ost">${Object.entries(ORDER).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
-          <label class="fl" for="opay" style="margin-top:12px">Zahlungsstatus</label><select class="in" id="opay">${Object.entries(PAY).map(([k, v]) => `<option value="${k}" ${o.paymentStatus === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          <label class="u-002535 fl" for="opay">Zahlungsstatus</label><select class="in" id="opay">${Object.entries(PAY).map(([k, v]) => `<option value="${k}" ${o.paymentStatus === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
           <p class="hint">Zahlungsstatus nur ändern, wenn eine Zahlung wirklich eingegangen ist.</p>
-          <label class="fl" for="onote" style="margin-top:12px">Interne Notiz</label><textarea class="in" id="onote" rows="3">${esc(o.internalNote || '')}</textarea>
-          <button class="btn primary" id="osave" style="margin-top:12px">Bestellung aktualisieren</button></div>
+          <label class="u-002535 fl" for="onote">Interne Notiz</label><textarea class="in" id="onote" rows="3">${esc(o.internalNote || '')}</textarea>
+          <button class="u-002535 btn primary" id="osave">Bestellung aktualisieren</button></div>
       </div>
       <div class="panel tw"><h2>Artikel</h2><table class="t"><thead><tr><th>Produkt</th><th>Konfiguration</th><th>Einzelpreis</th><th>Menge</th><th>Summe</th></tr></thead><tbody>
         ${o.items.map(i => `<tr><td><b>${esc(i.name)}</b><div class="small muted">Basis ${eur(i.base)}</div></td><td>${i.options.map(x => `${esc(x.group)}: ${esc(x.label)}${x.price ? ` (${x.price > 0 ? '+' : '−'}${eur(Math.abs(x.price))})` : ''}`).join('<br>') || '–'}</td><td>${eur(i.unit)}</td><td>${i.qty}</td><td>${eur(i.total)}</td></tr>`).join('')}
-        <tr><td colspan="4" style="text-align:right">Zwischensumme</td><td>${eur(o.subtotal)}</td></tr><tr><td colspan="4" style="text-align:right">Versand</td><td>${eur(o.shipping)}</td></tr><tr><td colspan="4" style="text-align:right"><b>Gesamt</b> <span class="small muted">inkl. ${o.vatRate} % MwSt.</span></td><td><b>${eur(o.total)}</b></td></tr></tbody></table></div>
+        <tr><td colspan="4" class="u-f6e3d7">Zwischensumme</td><td>${eur(o.subtotal)}</td></tr><tr><td colspan="4" class="u-f6e3d7">Versand</td><td>${eur(o.shipping)}</td></tr><tr><td colspan="4" class="u-f6e3d7"><b>Gesamt</b> <span class="small muted">inkl. ${o.vatRate} % MwSt.</span></td><td><b>${eur(o.total)}</b></td></tr></tbody></table></div>
       <div class="panel"><h2>Verlauf</h2><ul class="hist">${o.history.slice().reverse().map(h => `<li>${dt(h.at)} · <b>${esc(h.by)}</b> · ${esc(h.change)}</li>`).join('')}</ul></div>`;
     $('#markPaid')?.addEventListener('click', e => busy(e.currentTarget, async () => {
       if (!confirm(`Ist ${eur(o.total)} für ${o.number} wirklich auf dem Konto eingegangen?`)) return;
       await api('/api/team/orders/' + id, { method: 'PUT', body: { paymentStatus: 'bezahlt', status: o.status === 'neu' ? 'bestaetigt' : o.status } });
       toast('Als bezahlt markiert.'); refreshCounts(true); pOrder(id);
     }));
+    window.AyvoTeamExtras?.order?.(o, () => pOrder(id));
     $('#osave').addEventListener('click', e => busy(e.currentTarget, async () => {
       const r = await api('/api/team/orders/' + id, { method: 'PUT', body: { status: $('#ost').value, paymentStatus: $('#opay').value, internalNote: $('#onote').value } });
       toast(r.changes.length ? 'Bestellung wurde aktualisiert.' : 'Keine Änderungen.'); pOrder(id);
@@ -635,7 +716,7 @@
   /* ---------------- Nachrichten ---------------- */
   async function pMessages() {
     const list = await api('/api/team/messages');
-    main.innerHTML = `<div class="head"><h1>Nachrichten</h1></div>${list.map(m => `<div class="panel" style="${m.read ? 'opacity:.75' : ''}"><h2>${esc(m.name)} <span class="small muted">${dt(m.at)}</span></h2><p><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></p><p style="white-space:pre-line;margin-top:8px">${esc(m.message)}</p>${m.read ? '' : `<button class="btn ghost sm" style="margin-top:10px" data-read="${m.id}">Als gelesen markieren</button>`}</div>`).join('') || '<div class="panel"><p class="muted">Keine Nachrichten aus dem Kontaktformular.</p></div>'}`;
+    main.innerHTML = `<div class="head"><h1>Nachrichten</h1></div>${list.map(m => `<div class="panel" data-style="${m.read ? 'opacity:.75' : ''}"><h2>${esc(m.name)} <span class="small muted">${dt(m.at)}</span></h2><p><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></p><p class="u-d13b37">${esc(m.message)}</p>${m.read ? '' : `<button class="u-5371db btn ghost sm" data-read="${m.id}">Als gelesen markieren</button>`}</div>`).join('') || '<div class="panel"><p class="muted">Keine Nachrichten aus dem Kontaktformular.</p></div>'}`;
     $$('[data-read]').forEach(b => b.addEventListener('click', () => busy(b, async () => { await api('/api/team/messages/' + b.dataset.read, { method: 'PUT', body: {} }); pMessages(); })));
   }
 
@@ -690,8 +771,8 @@
       ${Object.entries(SLOTS).map(([k, S]) => `<div class="panel home-slot" data-slot="${k}"><h2>${S.name}</h2>
         <div class="home-grid">
           <div><div class="home-prev" data-prev></div>
-            <div class="row" style="margin-top:12px"><label class="btn ghost sm" style="cursor:pointer">Bild hochladen<input type="file" data-up accept="image/jpeg,image/png,image/webp" hidden></label>
-              <button type="button" class="btn ghost sm" data-pick>Aus Mediathek</button><button type="button" class="btn ghost sm" data-clear style="color:var(--bad)">Bild entfernen</button></div>
+            <div class="u-002535 row"><label class="u-b202c6 btn ghost sm">Bild hochladen<input type="file" data-up accept="image/jpeg,image/png,image/webp" hidden></label>
+              <button type="button" class="btn ghost sm" data-pick>Aus Mediathek</button><button type="button" class="u-12f507 btn ghost sm" data-clear>Bild entfernen</button></div>
             <p class="hint">${S.tip} Nur eigene Bilder oder Bilder mit Nutzungsrecht verwenden.</p></div>
           <div class="grid2">
             <div class="full"><label class="fl">Alternativtext (Pflicht bei eigenem Bild)</label><input class="in" data-f="alt" maxlength="200" placeholder="Was ist auf dem Bild zu sehen?"></div>
@@ -702,10 +783,10 @@
             <div class="full"><label class="fl">Text</label><textarea class="in" data-f="text" rows="3" maxlength="400"></textarea></div>
           </div>
         </div></div>`).join('')}
-      <div class="savebar"><span class="muted small" id="hDirty" style="margin-right:auto;align-self:center"></span><button type="button" class="btn primary" id="hSave">Startseite speichern</button></div>`;
+      <div class="savebar"><span class="u-6129ef muted small" id="hDirty"></span><button type="button" class="btn primary" id="hSave">Startseite speichern</button></div>`;
     const prev = k => {
       const box = $(`[data-slot="${k}"] [data-prev]`), x = state[k], S = SLOTS[k];
-      if (x.image) box.innerHTML = `<img src="${esc(x.image)}" alt="${esc(x.alt)}" style="object-position:${esc(x.focus)}"><span class="tag">Eigenes Bild</span>`;
+      if (x.image) box.innerHTML = `<img src="${esc(x.image)}" alt="${esc(x.alt)}" data-style="object-position:${esc(x.focus)}"><span class="tag">Eigenes Bild</span>`;
       else { box.innerHTML = `<img alt="3D-Konzeptbild" src="${has3D ? V.render(S.kind, S.look, S.w, S.h) : ''}"><span class="tag">3D-Konzeptbild (Standard)</span>`; }
       $(`[data-slot="${k}"] [data-clear]`).disabled = !x.image;
     };
@@ -737,18 +818,86 @@
         <div><label class="fl" for="vat">MwSt.-Satz in %</label><input class="in" id="vat" type="number" step="0.1" value="${s.vatRate}"></div><div><label class="fl">Zahlungsanbieter</label><input class="in" value="Keiner (Anfrage-Modus)" disabled><p class="hint">Einrichtung siehe README, Abschnitt „Zahlung“.</p></div></div></div>
       <div class="panel"><h2>Versandarten <button class="btn ghost sm" id="addShip">+ Versandart</button></h2><div id="ships"></div></div>
       <div class="panel"><h2>Kontakt</h2><div class="grid3"><div><label class="fl" for="ce">E-Mail</label><input class="in" id="ce" value="${esc(s.contact.email)}"></div><div><label class="fl" for="cp">Telefon</label><input class="in" id="cp" value="${esc(s.contact.phone)}"></div><div><label class="fl" for="ca">Adresse</label><input class="in" id="ca" value="${esc(s.contact.address)}"></div></div></div>
-      <div class="panel"><h2>Rechtliche Seiten</h2>${Object.entries(LEG).map(([k, l]) => `<label class="fl" for="lg-${k}" style="margin-top:12px">${l} <a class="small" href="/rechtliches/${k}" target="_blank" rel="noopener">ansehen ↗</a></label><textarea class="in" id="lg-${k}" rows="4">${esc(s.legal[k])}</textarea>`).join('')}</div>
+      <div class="panel"><h2>Lieferzeit &amp; Bestellbestätigung</h2>
+        <div class="grid2"><div><label class="fl" for="dmin">Lieferung frühestens nach … Werktagen</label><input class="in" id="dmin" type="number" min="0" max="90" value="${esc(s.delivery?.minDays ?? 3)}"></div>
+        <div><label class="fl" for="dmax">spätestens nach … Werktagen</label><input class="in" id="dmax" type="number" min="0" max="120" value="${esc(s.delivery?.maxDays ?? 7)}"></div></div>
+        <p class="hint">Der Kunde sieht daraus einen ungefähren Zeitraum mit echten Daten, z. B. „Fr, 18.12. – Di, 22.12.“ – auf der Produktseite, im Warenkorb, auf der Danke-Seite und in der E-Mail. Gezählt wird Mo–Fr (Feiertage nicht). Liegt der Verkaufsstart in der Zukunft, wird ab dem Starttermin gerechnet.</p>
+        <p id="dPrev" class="u-d43169 small"></p>
+        <h3 class="u-b7fcef">Bestätigungs-E-Mail über EmailJS</h3>
+        <p class="hint">Kostenlos, ohne Server und ohne eigene Domain – verschickt z. B. über dein Gmail. Die drei Werte findest du in deinem EmailJS-Konto (Anleitung in der README, Abschnitt „E-Mail mit EmailJS“). Sie dürfen öffentlich sein.</p>
+        <div class="u-357df5 grid3">
+          <div><label class="fl" for="ejS">Service ID</label><input class="in" id="ejS" value="${esc(s.emailjs?.serviceId || '')}" placeholder="service_xxxxxxx" autocomplete="off" spellcheck="false"></div>
+          <div><label class="fl" for="ejT">Template ID</label><input class="in" id="ejT" value="${esc(s.emailjs?.templateId || '')}" placeholder="template_xxxxxxx" autocomplete="off" spellcheck="false"></div>
+          <div><label class="fl" for="ejK">Public Key</label><input class="in" id="ejK" value="${esc(s.emailjs?.publicKey || '')}" placeholder="aBcD1234…" autocomplete="off" spellcheck="false"></div></div>
+        <div class="u-000370 row"><input class="u-c3b421 in" id="ejTo" type="email" placeholder="deine@email.de" aria-label="Test-Mail an"><button type="button" class="btn ghost sm" id="ejTest">Test-Mail senden</button><span class="small" id="ejOut" role="status"></span></div>
+        <p class="u-d43169 small muted" id="ejState"></p>
+        ${window.AYVO_DEMO ? `<div class="u-002535 warnbox"><b>Wichtig in der Netlify-Version:</b> Was du hier speicherst, gilt nur in <i>deinem</i> Browser. Damit <b>alle Kunden</b> die E-Mail bekommen: Werte eintragen → <button type="button" class="link-btn" id="ejDl">ayvo-email.js herunterladen</button> → die Datei im Netlify-Ordner ersetzen → Ordner neu hochladen.${(window.AYVO_EMAILJS || {}).publicKey ? '<br>Auf der Website ist bereits eine EmailJS-Einstellung aktiv (aus ayvo-email.js).' : ''}</div>` : ''}
+        <div class="mailstat" id="mailStat" hidden></div></div>
+      <div class="panel"><h2>Verkaufsstart</h2><div class="grid2"><div><label class="fl" for="ld">Starttermin (für den Countdown)</label><input class="in" id="ld" type="date" value="${esc(s.launch?.date || '')}"><p class="hint">Leer = im Shop steht „Termin folgt“.</p></div><div><label class="fl" for="ll">Text dazu (optional)</label><input class="in" id="ll" maxlength="120" value="${esc(s.launch?.label || '')}" placeholder="z. B. Auslieferung ab"></div></div><p class="u-5371db hint">Einträge der Warteliste landen unter <b>Nachrichten</b>.</p></div>
+      <div class="panel"><h2>Community</h2><label class="fl" for="dc">Discord-Einladungslink</label><input class="in" id="dc" value="${esc(s.community?.discordUrl || '')}" placeholder="https://discord.gg/…"><p class="hint">Nur Links von discord.gg oder discord.com. Leer = kein Discord-Knopf.</p>
+        <label class="fl" for="dcs">Discord-Server-ID (für die Live-Mitgliederzahl)</label><input class="in" id="dcs" inputmode="numeric" value="${esc(s.community?.discordServerId || '')}" placeholder="z. B. 123456789012345678" autocomplete="off" spellcheck="false"><p class="hint">So geht es: In Discord <b>Servereinstellungen → Widget</b> öffnen, <b>Server-Widget aktivieren</b> einschalten und dort die <b>Server-ID</b> kopieren. Am besten auch einen <b>Einladungskanal</b> wählen, dann zeigt der Shop die Gesamtzahl der Mitglieder. Leer = keine Zahlen, nur der Discord-Knopf.</p><p class="row"><button type="button" class="btn ghost sm" id="dcsTest">Verbindung testen</button></p><p class="small muted" id="dcsOut" role="status"></p>
+        <h3 class="u-88f8ba">Kundenstimmen <button class="btn ghost sm" id="addRev">+ Stimme</button></h3><p class="hint">Nur echte Stimmen eintragen, die du veröffentlichen darfst. Leer = der Shop zeigt „Noch keine Stimmen“.</p><div id="revs"></div></div>
+      <div class="panel"><h2>Rechtliche Seiten</h2>${Object.entries(LEG).map(([k, l]) => `<label class="u-002535 fl" for="lg-${k}">${l} <a class="small" href="/rechtliches/${k}" target="_blank" rel="noopener">ansehen ↗</a></label><textarea class="in" id="lg-${k}" rows="4">${esc(s.legal[k])}</textarea>`).join('')}</div>
       <div class="savebar"><button class="btn primary" id="ssave">Einstellungen speichern</button></div>`;
     const ships = s.shippingMethods.map(x => ({ ...x }));
     const drawShips = () => {
-      $('#ships').innerHTML = '<div class="list-row small muted" style="grid-template-columns:2fr 1fr 1fr auto;margin-bottom:-4px"><span>Bezeichnung</span><span>Preis (€)</span><span>Kostenlos ab (€)</span><span style="width:34px"></span></div>' + ships.map((m, i) => `<div class="list-row" style="grid-template-columns:2fr 1fr 1fr auto"><input class="in" data-si="${i}" data-sf="label" value="${esc(m.label)}" aria-label="Bezeichnung"><input class="in" type="number" step="0.01" data-si="${i}" data-sf="price" value="${m.price}" aria-label="Preis €" title="Preis €"><input class="in" type="number" step="0.01" data-si="${i}" data-sf="freeFrom" value="${m.freeFrom ?? ''}" placeholder="kostenlos ab €" aria-label="Kostenlos ab €"><button class="mini del" data-sr="${i}" aria-label="Entfernen">✕</button></div>`).join('');
+      $('#ships').innerHTML = '<div class="u-1f8149 list-row small muted"><span>Bezeichnung</span><span>Preis (€)</span><span>Kostenlos ab (€)</span><span class="u-6dbe49"></span></div>' + ships.map((m, i) => `<div class="u-3b5e97 list-row"><input class="in" data-si="${i}" data-sf="label" value="${esc(m.label)}" aria-label="Bezeichnung"><input class="in" type="number" step="0.01" data-si="${i}" data-sf="price" value="${m.price}" aria-label="Preis €" title="Preis €"><input class="in" type="number" step="0.01" data-si="${i}" data-sf="freeFrom" value="${m.freeFrom ?? ''}" placeholder="kostenlos ab €" aria-label="Kostenlos ab €"><button class="mini del" data-sr="${i}" aria-label="Entfernen">✕</button></div>`).join('');
       $$('[data-si]').forEach(inp => inp.addEventListener('input', () => { const m = ships[inp.dataset.si]; m[inp.dataset.sf] = inp.dataset.sf === 'label' ? inp.value : inp.value === '' ? null : +inp.value; }));
       $$('[data-sr]').forEach(b => b.addEventListener('click', () => { ships.splice(+b.dataset.sr, 1); drawShips(); }));
     };
     drawShips();
+    const revs = (s.community?.reviews || []).map(x => ({ ...x }));
+    const drawRevs = () => {
+      $('#revs').innerHTML = revs.map((r, i) => `<div class="u-6968f9 list-row"><input class="in" data-ri="${i}" data-rf="name" value="${esc(r.name)}" placeholder="Name" aria-label="Name"><input class="in" data-ri="${i}" data-rf="text" value="${esc(r.text)}" placeholder="Was wurde gesagt?" aria-label="Text"><input class="in" type="number" min="1" max="5" data-ri="${i}" data-rf="stars" value="${r.stars || 5}" aria-label="Sterne"><button class="mini del" data-rr="${i}" aria-label="Entfernen">✕</button></div>`).join('');
+      $$('[data-ri]').forEach(inp => inp.addEventListener('input', () => { revs[inp.dataset.ri][inp.dataset.rf] = inp.dataset.rf === 'stars' ? +inp.value : inp.value; }));
+      $$('[data-rr]').forEach(b => b.addEventListener('click', () => { revs.splice(+b.dataset.rr, 1); drawRevs(); }));
+    };
+    drawRevs();
+    $('#addRev').addEventListener('click', () => { revs.push({ name: '', text: '', stars: 5 }); drawRevs(); });
     $('#addShip').addEventListener('click', () => { ships.push({ id: '', label: 'Neue Versandart', price: 0, freeFrom: null }); drawShips(); });
+    const dPrev = () => { try { $('#dPrev').innerHTML = 'Vorschau heute: <b>' + esc(window.AyvoPricing.formatDelivery(window.AyvoPricing.deliveryWindow({ minDays: +$('#dmin').value, maxDays: +$('#dmax').value }, $('#ld').value || null))) + '</b>'; } catch { } };
+    ['#dmin', '#dmax', '#ld'].forEach(id => $(id).addEventListener('input', dPrev)); dPrev();
+    mailStatus();
+    const ejVals = () => ({ serviceId: $('#ejS').value.trim(), templateId: $('#ejT').value.trim(), publicKey: $('#ejK').value.trim() });
+    { const F = window.AYVO_EMAILJS || {}; if (!$('#ejS').value && F.serviceId) { $('#ejS').value = F.serviceId; $('#ejT').value = F.templateId || ''; $('#ejK').value = F.publicKey || ''; } }
+    $('#ejDl')?.addEventListener('click', () => {
+      const v = ejVals();
+      const txt = `/* AYVO – Bestellbestätigung per E-Mail (EmailJS). Erstellt im Team-Panel. */\nwindow.AYVO_EMAILJS = ${JSON.stringify(v, null, 2)};\n`;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/javascript' })); a.download = 'ayvo-email.js'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    });
+    const ejState = () => { const v = ejVals(); const n = [v.serviceId, v.templateId, v.publicKey].filter(Boolean).length; $('#ejState').innerHTML = n === 3 ? '<span class="pill published">E-Mail aktiv</span> Kunden bekommen nach der Bestellung automatisch eine Bestätigung (nach dem Speichern).' : n ? '<span class="pill draft">Unvollständig</span> Bitte alle drei Werte eintragen.' : '<span class="pill draft">E-Mail aus</span> Ohne EmailJS sieht der Kunde seine Bestätigung nur auf der Danke-Seite.'; };
+    ['#ejS', '#ejT', '#ejK'].forEach(id => $(id).addEventListener('input', ejState)); ejState();
+    $('#ejTest').addEventListener('click', e => busy(e.currentTarget, async () => {
+      const v = ejVals(); const to = $('#ejTo').value.trim(); const out = $('#ejOut'); out.textContent = '';
+      if (!v.serviceId || !v.templateId || !v.publicKey) { out.textContent = 'Erst alle drei Werte eintragen.'; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) { out.textContent = 'Bitte deine E-Mail-Adresse eintragen.'; return; }
+      try { await emailjsTest(v, to); out.textContent = 'Gesendet! Schau ins Postfach (auch Spam).'; }
+      catch (err) { out.textContent = 'Fehlgeschlagen: ' + (err.message || 'unbekannt') + ' – IDs und Vorlage prüfen.'; }
+    }));
+    // Community: Discord-Widget testen (gleiche öffentlichen Abfragen wie im Shop, ohne Token)
+    $('#dcsTest').addEventListener('click', e => busy(e.currentTarget, async () => {
+      const out = $('#dcsOut'); out.textContent = 'Teste …';
+      const id = $('#dcs').value.replace(/\D/g, '');
+      if (!/^\d{17,20}$/.test(id)) { out.textContent = 'Server-ID falsch: Sie hat 17 bis 20 Ziffern. In Discord unter Servereinstellungen → Widget kopieren.'; return; }
+      const get = async url => {
+        const c = new AbortController(); const t = setTimeout(() => c.abort(), 6000);
+        try { const r = await fetch(url, { signal: c.signal, credentials: 'omit', cache: 'no-store' }); return { status: r.status, data: r.ok ? await r.json() : null }; }
+        catch { return { status: 0, data: null }; } finally { clearTimeout(t); }
+      };
+      const w = await get('https://discord.com/api/guilds/' + id + '/widget.json');
+      if (w.status === 403) { out.textContent = 'Widget ist aus: In Discord Servereinstellungen → Widget → Server-Widget aktivieren.'; return; }
+      if (w.status === 404 || w.status === 400) { out.textContent = 'Server-ID falsch: Diesen Server gibt es nicht. Bitte die ID aus Servereinstellungen → Widget kopieren.'; return; }
+      if (w.status === 429) { out.textContent = 'Zu viele Anfragen an Discord. Bitte kurz warten und nochmal testen.'; return; }
+      if (!w.data) { out.textContent = 'Discord ist gerade nicht erreichbar. Internet prüfen und nochmal testen.'; return; }
+      const fmt = n => new Intl.NumberFormat('de-DE').format(n);
+      const code = (($('#dc').value || '') + ' ' + (w.data.instant_invite || '')).match(/(?:discord\.gg|discord(?:app)?\.com\/invite)\/([A-Za-z0-9-]{2,64})/i)?.[1];
+      let total = null;
+      if (code) { const iv = await get('https://discord.com/api/v10/invites/' + encodeURIComponent(code) + '?with_counts=true'); if (iv.data && (!iv.data.guild || String(iv.data.guild.id) === id) && Number.isFinite(iv.data.approximate_member_count)) total = iv.data.approximate_member_count; }
+      out.textContent = 'Verbunden: ' + (w.data.name || 'Discord-Server') + ' – ' + fmt(w.data.presence_count || 0) + ' online, ' +
+        (total != null ? fmt(total) + ' Mitglieder' : 'Gesamtzahl unbekannt (Einladungslink oben eintragen oder im Widget einen Einladungskanal wählen)') + '. Speichern nicht vergessen.';
+    }));
     $('#ssave').addEventListener('click', e => busy(e.currentTarget, async () => {
-      await api('/api/team/settings', { method: 'PUT', body: { previewBanner: $('#sb').value, vatRate: +$('#vat').value, shippingMethods: ships.map(m => ({ ...m, price: m.price ?? 0 })), contact: { email: $('#ce').value, phone: $('#cp').value, address: $('#ca').value }, legal: Object.fromEntries(Object.keys(LEG).map(k => [k, $('#lg-' + k).value])) } });
+      await api('/api/team/settings', { method: 'PUT', body: { previewBanner: $('#sb').value, vatRate: +$('#vat').value, shippingMethods: ships.map(m => ({ ...m, price: m.price ?? 0 })), contact: { email: $('#ce').value, phone: $('#cp').value, address: $('#ca').value }, legal: Object.fromEntries(Object.keys(LEG).map(k => [k, $('#lg-' + k).value])), delivery: { minDays: +$('#dmin').value || 0, maxDays: +$('#dmax').value || 0 }, emailjs: ejVals(), launch: { date: $('#ld').value || null, label: $('#ll').value }, community: { discordUrl: $('#dc').value.trim(), discordServerId: $('#dcs').value.replace(/\D/g, ''), reviews: revs.filter(r => r.name.trim() && r.text.trim()) } } });
       toast('Einstellungen gespeichert.');
     }));
   }
@@ -762,14 +911,14 @@
       <div class="grid2">
         <form class="panel" id="pwf" novalidate><h2>Team-Passwort ändern</h2>
           <label class="fl" for="c1">Aktuelles Passwort</label><input class="in" id="c1" type="password" autocomplete="current-password">
-          <label class="fl" for="c2" style="margin-top:10px">Neues Passwort</label><input class="in" id="c2" type="password" autocomplete="new-password" aria-describedby="rules2">
+          <label class="u-5371db fl" for="c2">Neues Passwort</label><input class="in" id="c2" type="password" autocomplete="new-password" aria-describedby="rules2">
           <p class="hint" id="rules2">Mindestens 10 Zeichen und 3 von 4: kleine Buchstaben, große Buchstaben, Zahlen, Sonderzeichen.</p>
-          <label class="fl" for="c3" style="margin-top:10px">Neues Passwort bestätigen</label><input class="in" id="c3" type="password" autocomplete="new-password">
+          <label class="u-5371db fl" for="c3">Neues Passwort bestätigen</label><input class="in" id="c3" type="password" autocomplete="new-password">
           <p class="err-box" id="pwErr" role="alert"></p>
-          <button class="btn primary" style="margin-top:10px">Passwort ändern</button>
-          <p class="hint" style="margin-top:10px">Danach werden alle anderen Geräte abgemeldet.</p></form>
-        <div class="panel"><h2>Sitzungen</h2><p>Du bist auf diesem Gerät angemeldet. Sitzungen laufen nach 8 Stunden ab.</p><button class="btn ghost" id="lall" style="margin-top:12px">Alle anderen Geräte abmelden</button>
-          <h2 style="margin-top:22px">Schutz</h2><ul class="bullets" style="margin-top:0;font-size:14px"><li>Passwort wird nur als scrypt-Hash gespeichert</li><li>Max. 5 Fehlversuche pro 15 Minuten</li><li>Jede Änderung wird protokolliert</li></ul></div>
+          <button class="u-5371db btn primary">Passwort ändern</button>
+          <p class="u-5371db hint">Danach werden alle anderen Geräte abgemeldet.</p></form>
+        <div class="panel"><h2>Sitzungen</h2><p>Du bist auf diesem Gerät angemeldet. Sitzungen laufen nach 8 Stunden ab.</p><button class="u-002535 btn ghost" id="lall">Alle anderen Geräte abmelden</button>
+          <h2 class="u-b89a77">Schutz</h2><ul class="u-8ae1e2 bullets"><li>Passwort wird nur als scrypt-Hash gespeichert</li><li>Max. 5 Fehlversuche pro 15 Minuten</li><li>Jede Änderung wird protokolliert</li></ul></div>
       </div>
       <div class="panel tw"><h2>Protokoll (letzte 300 Einträge)</h2><table class="t"><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${log.map(l => `<tr><td class="small">${dt(l.at)}</td><td>${esc(l.user)}</td><td><span class="pill">${esc(l.action)}</span></td><td>${esc(l.detail)}</td></tr>`).join('')}</tbody></table></div>`;
     $('#pwf').addEventListener('submit', async e => {
@@ -780,6 +929,8 @@
     $('#lall').addEventListener('click', e => busy(e.currentTarget, async () => { await api('/api/team/sessions/logout-all', { method: 'POST' }); toast('Alle anderen Geräte wurden abgemeldet.'); }));
   }
 
+  /* Version 6: Schnittstelle für team-extras.js (Rabattcodes, Gutscheine, Shop-Status …) */
+  window.AyvoTeam = { api, esc, eur, dt, toast, busy, main, refreshCounts, ORDER, PAY, setDirty: (v, guard) => { dirty = v; leaveGuard = guard || null; }, me: () => me };
   document.getElementById('bootNote')?.remove();
   boot().catch(err => { showLogin(); $('#loginErr').textContent = err.message; });
 })();

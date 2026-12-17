@@ -1,0 +1,85 @@
+{
+  "hinweis": "Vorlagen für Update-Texte. Wird NICHT automatisch gepostet – ein Mensch kopiert den Text, prüft ihn und veröffentlicht ihn selbst.",
+  "updates": [
+    {
+      "version": "8.0.0",
+      "datum": "2026-12-17",
+      "titel": "Neuer Look mit Geist-Logo",
+      "punkte": [
+        "Verspielter neuer Look in den Ayvo-Farben: großes blaues Startfeld, runde Knöpfe, große Zahlen",
+        "Der Ayvo-Geist ist jetzt unser Logo: in Kopf- und Fußzeile, im Tab-Symbol, im Ladebild und auf dem Gerät im 3D",
+        "Neue Ausführung Sand: warmes, helles Beige",
+        "Unsere Discord-Community auf der Startseite, mit echter Mitgliederzahl, sobald das Widget an ist",
+        "Neue Texte der Startseite auch auf Englisch"
+      ]
+    },
+    {
+      "version": "7.2.0",
+      "datum": "2026-12-16",
+      "titel": "Feinschliff für Handy und Kasse",
+      "punkte": [
+        "E-Mail-Feld der Warteliste am Handy wieder normal hoch",
+        "Kasse: Schritt-Überschriften sitzen sauber in der Karte",
+        "Frag Ayvo verdeckt am Handy keine Eingabefelder mehr",
+        "Fehlerseite im dunklen Ayvo-Look"
+      ]
+    },
+    {
+      "version": "7.1.0",
+      "datum": "2026-12-16",
+      "titel": "Qualitäts-Runde nach dem Website-Master-Framework",
+      "punkte": [
+        "Eigene Seitentitel und Beschreibungen für jede Seite, Warenkorb und Kasse nicht in Suchmaschinen",
+        "Jede Seite hat genau eine Hauptüberschrift, auch leere Zustände",
+        "Suche hält den Tastatur-Fokus im Dialog",
+        "Cookie-Hinweis kompakt bei 200 % Zoom und niedrigen Fenstern",
+        "Geprüft: Links, Knöpfe, Dialoge, Formulare, Tastatur, 360 bis 1440 px, Kontrast nach WCAG AA"
+      ]
+    },
+    {
+      "version": "7.0.0",
+      "datum": "2026-12-16",
+      "titel": "Neuer Look: ruhig, großzügig, das Gerät im Mittelpunkt",
+      "punkte": [
+        "Komplett neue Startseite mit großer 3D-Bühne und klarer Reihenfolge",
+        "Neues 3D-Modell: Aluminium-Gehäuse, polierte Glaskante, schlanker Standfuß",
+        "Neues Design-System: Systemschrift, Schwarz als Bühne, Ayvo-Blau als einziger Akzent",
+        "Handy: Sprache, Hell/Dunkel und Töne im Menü, größere Tipp-Flächen",
+        "Ayvo-Richtlinie: keine Emojis, kein Inline-CSS, strenge CSP, node scripts/check.js"
+      ]
+    },
+    {
+      "version": "6.2.0",
+      "datum": "2026-12-16",
+      "titel": "Shop nach Ayvo-Richtlinie aufgeräumt",
+      "punkte": [
+        "Keine Emojis mehr in der Oberfläche, nur noch Linien-Icons",
+        "Kein Inline-CSS mehr: strengere Sicherheitsregeln (CSP) im Browser",
+        "Größere Tipp-Flächen und 16-px-Eingabefelder auf dem Handy",
+        "Neuer Schnell-Check: node scripts/check.js"
+      ]
+    },
+    {
+      "version": "6.1.0",
+      "datum": "2026-12-16",
+      "titel": "Events, Wartungsmodus und neues Team-Panel",
+      "punkte": [
+        "Events wie Black Week oder Eröffnung mit Leiste und Countdown",
+        "Team-Panel mit Gruppen und Suche in der Seitenleiste",
+        "Artikel an der Kasse ändern oder entfernen",
+        "Daten sichern, wiederherstellen und zurücksetzen",
+        "Wartungsmodus und Rechtstext-Vorlagen mit Firmendaten"
+      ]
+    },
+    {
+      "version": "6.0.0",
+      "datum": "2026-12-16",
+      "titel": "Mollie, Rabattcodes und schnelleres Laden",
+      "punkte": [
+        "Online-Zahlung über Mollie (Preis rechnet immer der Server nach)",
+        "Rabattcodes mit Limits im Team-Panel",
+        "Schnellerer Start der Seite"
+      ]
+    }
+  ]
+}

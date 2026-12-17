@@ -2,3 +2,8 @@ node_modules/
 data/
 .env
 netlify-demo/
+# Eigene EmailJS-Werte bleiben lokal (Vorlage: ayvo-email.example.js)
+ayvo-email.js
+# Gebaute Ein-Datei-Version (enthält Daten + E-Mail-Werte)
+ayvo-shop.html
+*.zip
