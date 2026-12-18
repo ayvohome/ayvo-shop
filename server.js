@@ -63,7 +63,8 @@ const mailer = require('./src/mail').mailerFromEnv(process.env);
 if (mailer) console.log('  ✓ Bestellbestätigung per E-Mail ist an (Resend).');
 // Mollie-Key aus .env hat Vorrang; sonst gilt der Key aus dem Team-Panel
 const mollieEnv = process.env.MOLLIE_API_KEY ? createMollie(process.env.MOLLIE_API_KEY) : null;
-const app = createApp({ db, baseUrl: BASE_URL, mailer, mollie: mollieEnv || undefined });
+const mailEnv = { RESEND_API_KEY: process.env.RESEND_API_KEY, MAIL_FROM: process.env.MAIL_FROM, MAIL_REPLY_TO: process.env.MAIL_REPLY_TO, MAIL_TEAM: process.env.MAIL_TEAM, EMAILJS_PRIVATE_KEY: process.env.EMAILJS_PRIVATE_KEY };
+const app = createApp({ db, baseUrl: BASE_URL, mailer, mollie: mollieEnv || undefined, mailEnv });
 const server = http.createServer((req, res) => app.handle(req, res));
 server.on('error', e => {
   if (e.code === 'EADDRINUSE') console.log(`\n  ⚠  Port ${PORT} ist schon belegt. Läuft der Shop vielleicht schon in einem anderen Fenster?\n     Dann einfach http://localhost:${PORT} öffnen. Sonst in .env einen anderen PORT eintragen.\n`);

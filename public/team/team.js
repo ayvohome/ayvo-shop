@@ -83,6 +83,46 @@
     }));
   }
 
+  /* Automatische Status-E-Mails (Version 8.5): Einstellungen, Private Key, Test */
+  async function autoMails() {
+    const box = $('#amPanel'); if (!box) return;
+    let st;
+    try { st = await api('/api/team/automails'); } catch (e) { box.innerHTML = '<h2>Automatische E-Mails</h2><p class="small muted">Nur Inhaber und Admins können das einstellen.</p>'; return; }
+    const kinds = Object.entries(st.kinds || {});
+    const keyHint = s => s.privateKeyEnv ? 'steht in .env' : s.privateKeySet ? 'gespeichert – leer lassen' : 'aus EmailJS einfügen';
+    const state = s => s.active
+      ? `<span class="pill published">Aktiv</span> Läuft über ${s.via === 'resend' ? 'Resend (.env)' : 'EmailJS vom Server'}. Team-Nachrichten gehen an <b>${esc(s.teamAddress || '–')}</b>.`
+      : `<span class="pill draft">Noch aus</span> Es fehlt: ${esc((s.missing || []).join(', ') || 'Versandweg')}.`;
+    box.innerHTML = `<h2>Automatische E-Mails</h2>
+      <p class="hint">Der Shop schreibt Kunden automatisch, wenn sich etwas tut: Zahlung angekommen, Zahlung hat nicht geklappt, versendet, storniert, Geld erstattet und bei Retouren. Das Team bekommt eine Nachricht bei neuen Bestellungen, Retouren und Kontakt-Nachrichten. Jede Mail geht pro Bestellung nur einmal raus und steht im Verlauf der Bestellung.</p>
+      <p class="small" id="amState">${state(st)}</p>
+      <h3 class="u-b7fcef">EmailJS-Status-Vorlage</h3>
+      <p class="hint">Einmal einrichten: In EmailJS eine zweite Vorlage anlegen (Datei <code>emailjs-vorlage-status.html</code> im Shop-Ordner, Anleitung steht drin). Unter <b>Account → Security</b> den Haken bei <b>„Allow EmailJS API for non-browser applications“</b> setzen. Den <b>Private Key</b> findest du unter <b>Account → API Keys</b>. Er ist geheim und bleibt nur auf dem Server.</p>
+      <div class="u-357df5 grid3">
+        <div><label class="fl" for="amT">Template ID (Status)</label><input class="in" id="amT" value="${esc(st.statusTemplateId || '')}" placeholder="template_xxxxxxx" autocomplete="off" spellcheck="false"></div>
+        <div><label class="fl" for="amK">Private Key</label><input class="in" id="amK" type="password" value="" placeholder="${keyHint(st)}" autocomplete="off" spellcheck="false"></div>
+        <div><label class="fl" for="amE">Team-E-Mail (bekommt die Team-Nachrichten)</label><input class="in" id="amE" type="email" value="${esc(st.teamEmail || '')}" placeholder="${esc(st.teamAddress || 'team@ayvo-home.eu')}"></div></div>
+      <h3 class="u-b7fcef">Welche Mails rausgehen</h3>
+      ${kinds.map(([k, l]) => `<label class="fl"><input type="checkbox" data-am="${k}" ${st.on[k] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+      <div class="u-5371db row"><button type="button" class="btn primary sm" id="amSave">Speichern</button></div>
+      <h3 class="u-b7fcef">Test</h3>
+      <div class="u-000370 row"><select class="in" id="amKind" aria-label="Welche Mail testen">${kinds.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select><input class="u-c3b421 in" id="amTo" type="email" placeholder="deine@email.de" aria-label="Test-Mail an"><button type="button" class="btn ghost sm" id="amTest">Test-Mail senden</button></div>
+      <p class="small" id="amOut" role="status"></p>`;
+    $('#amSave').addEventListener('click', e => busy(e.currentTarget, async () => {
+      const key = $('#amK').value.trim();
+      const on = {}; box.querySelectorAll('[data-am]').forEach(c => { on[c.dataset.am] = c.checked; });
+      const s2 = await api('/api/team/automails', { method: 'PUT', body: { statusTemplateId: $('#amT').value.trim(), teamEmail: $('#amE').value.trim(), on, ...(key ? { privateKey: key } : {}) } });
+      $('#amK').value = ''; $('#amK').placeholder = keyHint(s2);
+      $('#amState').innerHTML = state(s2); toast('Automatische E-Mails gespeichert.');
+    }));
+    $('#amTest').addEventListener('click', e => busy(e.currentTarget, async () => {
+      const out = $('#amOut'); out.textContent = '';
+      try { await api('/api/team/automails/test', { method: 'POST', body: { kind: $('#amKind').value, to: $('#amTo').value.trim() } }); out.textContent = 'Gesendet! Schau ins Postfach (auch Spam).'; }
+      catch (err) { out.textContent = err.message; }
+    }));
+  }
+
+
   async function busy(btn, fn) {
     if (btn.disabled) return; const txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + txt;
     try { return await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; btn.innerHTML = txt; }
@@ -833,6 +873,7 @@
         <p class="u-d43169 small muted" id="ejState"></p>
         ${window.AYVO_DEMO ? `<div class="u-002535 warnbox"><b>Wichtig in der Netlify-Version:</b> Was du hier speicherst, gilt nur in <i>deinem</i> Browser. Damit <b>alle Kunden</b> die E-Mail bekommen: Werte eintragen → <button type="button" class="link-btn" id="ejDl">ayvo-email.js herunterladen</button> → die Datei im Netlify-Ordner ersetzen → Ordner neu hochladen.${(window.AYVO_EMAILJS || {}).publicKey ? '<br>Auf der Website ist bereits eine EmailJS-Einstellung aktiv (aus ayvo-email.js).' : ''}</div>` : ''}
         <div class="mailstat" id="mailStat" hidden></div></div>
+      <div class="panel" id="amPanel"><h2>Automatische E-Mails</h2><p class="small muted">Lädt …</p></div>
       <div class="panel"><h2>Verkaufsstart</h2><div class="grid2"><div><label class="fl" for="ld">Starttermin (für den Countdown)</label><input class="in" id="ld" type="date" value="${esc(s.launch?.date || '')}"><p class="hint">Leer = im Shop steht „Termin folgt“.</p></div><div><label class="fl" for="ll">Text dazu (optional)</label><input class="in" id="ll" maxlength="120" value="${esc(s.launch?.label || '')}" placeholder="z. B. Auslieferung ab"></div></div><p class="u-5371db hint">Einträge der Warteliste landen unter <b>Nachrichten</b>.</p></div>
       <div class="panel"><h2>Community</h2><label class="fl" for="dc">Discord-Einladungslink</label><input class="in" id="dc" value="${esc(s.community?.discordUrl || '')}" placeholder="https://discord.gg/…"><p class="hint">Nur Links von discord.gg oder discord.com. Leer = kein Discord-Knopf.</p>
         <label class="fl" for="dcs">Discord-Server-ID (für die Live-Mitgliederzahl)</label><input class="in" id="dcs" inputmode="numeric" value="${esc(s.community?.discordServerId || '')}" placeholder="z. B. 123456789012345678" autocomplete="off" spellcheck="false"><p class="hint">So geht es: In Discord <b>Servereinstellungen → Widget</b> öffnen, <b>Server-Widget aktivieren</b> einschalten und dort die <b>Server-ID</b> kopieren. Am besten auch einen <b>Einladungskanal</b> wählen, dann zeigt der Shop die Gesamtzahl der Mitglieder. Leer = keine Zahlen, nur der Discord-Knopf.</p><p class="row"><button type="button" class="btn ghost sm" id="dcsTest">Verbindung testen</button></p><p class="small muted" id="dcsOut" role="status"></p>
@@ -858,6 +899,7 @@
     const dPrev = () => { try { $('#dPrev').innerHTML = 'Vorschau heute: <b>' + esc(window.AyvoPricing.formatDelivery(window.AyvoPricing.deliveryWindow({ minDays: +$('#dmin').value, maxDays: +$('#dmax').value }, $('#ld').value || null))) + '</b>'; } catch { } };
     ['#dmin', '#dmax', '#ld'].forEach(id => $(id).addEventListener('input', dPrev)); dPrev();
     mailStatus();
+    autoMails();
     const ejVals = () => ({ serviceId: $('#ejS').value.trim(), templateId: $('#ejT').value.trim(), publicKey: $('#ejK').value.trim() });
     { const F = window.AYVO_EMAILJS || {}; if (!$('#ejS').value && F.serviceId) { $('#ejS').value = F.serviceId; $('#ejT').value = F.templateId || ''; $('#ejK').value = F.publicKey || ''; } }
     $('#ejDl')?.addEventListener('click', () => {

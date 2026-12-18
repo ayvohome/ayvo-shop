@@ -128,7 +128,7 @@
           <p class="hint">Produkt-Feed für Google Merchant Center: <code>${esc((s.seo.siteUrl || location.origin) + '/feed.xml')}</code> · Sitemap: <code>/sitemap.xml</code>${window.AYVO_DEMO ? '<br>Netlify: Feed und Sitemap werden beim Bauen erzeugt – nach Änderungen „Veröffentlichen“.' : ''}</p></section>
       </div>
       <section class="panel"><h2>Texte in Bestätigungs-E-Mails</h2><div class="grid2">
-        ${[['bestellung', 'Bestellung (Vorkasse)'], ['mollie', 'Bestellung (Mollie)'], ['anfrage', 'Anfrage'], ['versand', 'Versand-Nachricht']].map(([k, l]) => `<div><label class="fl" for="mt-${k}">${l}</label><textarea class="in" id="mt-${k}" rows="3" maxlength="600">${esc(s.mailTexts[k] || '')}</textarea></div>`).join('')}</div>
+        ${[['bestellung', 'Bestellung (Vorkasse)'], ['mollie', 'Bestellung (Mollie)'], ['anfrage', 'Anfrage'], ['versand', 'Versand-Nachricht'], ['bezahlt', 'Zahlung angekommen'], ['zahlung_fehlgeschlagen', 'Zahlung hat nicht geklappt'], ['storniert', 'Storniert']].map(([k, l]) => `<div><label class="fl" for="mt-${k}">${l}</label><textarea class="in" id="mt-${k}" rows="3" maxlength="600">${esc(s.mailTexts[k] || '')}</textarea></div>`).join('')}</div>
         <p class="hint">Erscheint in der E-Mail nach „Hallo Vorname,“. Die Versand-Nachricht schickst du in der Bestellung mit „Versand-Mail“.</p></section>
       <section class="panel"><h2>Kompatibilitäts-Check <small class="muted">(Seite /kompatibel)</small></h2><p class="hint">Nur eintragen, was wirklich stimmt – Kunden verlassen sich darauf.</p><div id="compList"></div><button type="button" class="btn ghost sm" id="compAdd">+ System hinzufügen</button></section>
       <section class="panel"><h2>Datenschutz-FAQ <small class="muted">(Seite /datenschutz-faq und Hilfe)</small></h2><div id="pfList"></div><button type="button" class="btn ghost sm" id="pfAdd">+ Frage hinzufügen</button></section>
@@ -153,7 +153,7 @@
         announce: { enabled: $('#sAnnOn').checked, text: $('#sAnn').value, link: $('#sAnnL').value.trim() },
         preorderBonus: { enabled: $('#sPbOn').checked, percent: +$('#sPbP').value || 0, limit: +$('#sPbL').value || 0, label: $('#sPbT').value },
         lowStockAt: +$('#sLow').value || 0, cookieBanner: $('#sCookie').checked,
-        mailTexts: Object.fromEntries(['bestellung', 'mollie', 'anfrage', 'versand'].map(k => [k, $('#mt-' + k).value])),
+        mailTexts: Object.fromEntries(['bestellung', 'mollie', 'anfrage', 'versand', 'bezahlt', 'zahlung_fehlgeschlagen', 'storniert'].map(k => [k, $('#mt-' + k).value])),
         compat: comp.filter(c => c.name.trim()), privacyFaq: pf.filter(f => f.q.trim() && f.a.trim()), seo: { siteUrl: $('#sUrl').value.trim(), description: $('#sDesc').value } } });
       T.setDirty(false); toast('Gespeichert.' + (window.AYVO_DEMO ? ' Für alle Besucher: „Veröffentlichen“.' : '')); pShop();
     });

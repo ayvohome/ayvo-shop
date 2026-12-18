@@ -1,0 +1,21 @@
+<!-- AYVO – zweite Vorlage für EmailJS: automatische Status-E-Mails
+     (Zahlung angekommen, Zahlung hat nicht geklappt, versendet, storniert, erstattet,
+      Retouren und die Nachrichten ans Team). Der Shop baut die ganze Mail selbst –
+     diese Vorlage reicht sie nur durch. Einmal einrichten, fertig.
+
+     So geht's in EmailJS (https://dashboard.emailjs.com):
+     1. Email Templates -> Create New Template
+     2. Reiter "Settings" (oder rechts im Editor):
+          Subject:   {{subject}}
+          To Email:  {{to_email}}
+          From Name: Ayvo
+          Reply To:  {{reply_to}}
+     3. Reiter "Content" -> "Edit Content" -> Code-Ansicht (<>) -> alles löschen
+        und NUR die eine Zeile unten einfügen (drei Klammern sind wichtig!)
+     4. Speichern und die Template ID (template_...) im Team-Panel eintragen:
+        Einstellungen -> Automatische E-Mails -> Template ID (Status)
+     5. Account -> Security: Haken bei "Allow EmailJS API for non-browser applications"
+     6. Account -> API Keys: den Private Key kopieren und im Team-Panel eintragen
+     Dann im Team-Panel "Test-Mail senden" drücken.
+-->
+{{{html}}}

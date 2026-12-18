@@ -27,7 +27,7 @@ const ROOT = path.join(__dirname, '..');
 const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || './data');
 const OUT = path.resolve(ROOT, process.argv[2] || 'netlify-demo');
 const DEMO_PASSWORD = 'ayvo-home-eu';
-const MODULES = ['app', 'auth', 'validate', 'pricing', 'payments', 'offers', 'extras', 'mollie', 'legal', 'rechtstexte'];
+const MODULES = ['app', 'auth', 'validate', 'pricing', 'payments', 'offers', 'extras', 'mollie', 'legal', 'rechtstexte', 'mail', 'notify'];
 const Extras = require('../src/extras');
 
 function copyDir(from, to) {

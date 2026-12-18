@@ -2,6 +2,16 @@
   "hinweis": "Vorlagen für Update-Texte. Wird NICHT automatisch gepostet – ein Mensch kopiert den Text, prüft ihn und veröffentlicht ihn selbst.",
   "updates": [
     {
+      "version": "8.5.0",
+      "datum": "2026-12-18",
+      "titel": "Wir halten dich auf dem Laufenden",
+      "punkte": [
+        "Du bekommst jetzt automatisch eine E-Mail, wenn deine Zahlung angekommen ist und wenn dein Paket unterwegs ist – mit Sendungsnummer",
+        "Hat eine Zahlung nicht geklappt, schicken wir dir einen Link zum erneuten Bezahlen",
+        "Retouren: Du bekommst zu jedem Schritt eine kurze Nachricht"
+      ]
+    },
+    {
       "version": "8.4.0",
       "datum": "2026-12-18",
       "titel": "Bereit für den Start",

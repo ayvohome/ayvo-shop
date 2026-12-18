@@ -1,4 +1,4 @@
-# AYVO Shop (Version 8.4)
+# AYVO Shop (Version 8.5)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -7,6 +7,22 @@ geschütztes **Team-Panel unter `/team`**.
 > **Hinweis:** Preise und Angaben vor dem Start im Team-Panel prüfen.
 
 ---
+
+## 8.5 = Automatische E-Mails (18.12.)
+Der Shop schreibt jetzt von selbst, wenn sich etwas tut. Einstellbar im Team-Panel unter
+**Einstellungen → Automatische E-Mails** (jede Mail-Art einzeln an/aus, mit Test-Knopf).
+
+An Kunden: Zahlung angekommen · Zahlung hat nicht geklappt (Mollie abgebrochen, abgelaufen, fehlgeschlagen, mit „Jetzt bezahlen“-Knopf) ·
+versendet (mit Sendungsnummer und Verfolgen-Link, wenn eingetragen) · storniert · Geld erstattet · Retoure angemeldet ·
+Retoure genehmigt / Paket erhalten / erstattet / abgelehnt (mit Team-Hinweis).
+Ans Team: neue Bestellung oder Anfrage · neue Retoure · neue Kontakt-Nachricht (Antworten geht direkt an den Kunden).
+
+Jede Mail geht pro Bestellung nur einmal raus und steht im Verlauf der Bestellung. Fehler stoppen nie eine Bestellung.
+
+**Einrichten (einmal):** Versand über EmailJS vom Server – zweite Vorlage aus `emailjs-vorlage-status.html` anlegen
+(Anleitung steht in der Datei), in EmailJS „Allow EmailJS API for non-browser applications“ einschalten, dann
+Template ID + Private Key im Team-Panel eintragen. Alternativ Resend über `.env` (`RESEND_API_KEY`, `MAIL_FROM`).
+Der Private Key ist geheim: er bleibt auf dem Server, wird nie an Browser geschickt und nie mit veröffentlicht.
 
 ## 8.4 = Release-Stand (18.12.)
 - Alle Demo- und Konzept-Hinweise sind raus (Bilder, Startseite, Sprachassistent, Fußzeile, Team-Panel).

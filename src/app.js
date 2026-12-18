@@ -15,6 +15,7 @@ const V = require('./validate');
 const Pay = require('./payments');
 const Extras = require('./extras');
 const Legal = require('./legal');
+const Notify = require('./notify');
 const { createMollie } = require('./mollie');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -23,7 +24,7 @@ const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const SITE_PAGES = /^\/($|store(\/[\w-]+)?$|produkt\/[\w-]+$|warenkorb$|kasse$|bestellung\/[\w-]+$|ueber-ayvo$|hilfe$|kontakt$|suche$|rechtliches\/[\w-]+$|konto$|bestellstatus$|garantie$|kompatibel$|datenschutz-faq$|en(\/.*)?$)/;
 
-function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, mailer = null, mollie = undefined, demo = false }) {
+function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, mailer = null, mollie = undefined, demo = false, mailEnv = {} }) {
   const secureCookie = baseUrl.startsWith('https');
   // Version 6: Datenformat erweitern (Rabatte, Gutscheine, Konten …) – schadet nie, wenn schon da
   Extras.migrate(db.data);
@@ -31,7 +32,9 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   const mollieProvider = () => (mollie === 'client' ? null : mollie || createMollie((db.data.paymentSecrets.mollie || {}).apiKey));
   const mollieOn = () => mollie === 'client' || !!mollieProvider();
   Pay.setMollieApi(mollieOn());
-  const extras = Extras.createExtras({ db, baseUrl, log, get mollie() { return mollieProvider(); } });
+  // Version 8.5: automatische Status-E-Mails (Resend aus .env oder EmailJS vom Server)
+  const notifier = Notify.createNotifier({ db, env: mailEnv || {}, baseUrl, log });
+  const extras = Extras.createExtras({ db, baseUrl, log, notifier, get mollie() { return mollieProvider(); } });
   const loginLimiter = auth.createLimiter({ max: 5, windowMs: 15 * 60e3 });
   const globalLoginLimiter = auth.createLimiter({ max: 30, windowMs: 15 * 60e3 });
   const orderLimiter = auth.createLimiter({ max: 10, windowMs: 60 * 60e3 });
@@ -238,6 +241,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         const msg = { id: crypto.randomUUID(), at: now(), name: V.str(b.name, 100, { required: true, name: 'Name' }), email: V.email(b.email), message: V.str(b.message, 3000, { required: true, name: 'Nachricht' }), read: false };
         contactLimiter.hit(ip(req));
         db.tx(d => { d.messages.unshift(msg); d.messages = d.messages.slice(0, 500); });
+        notifier.fire(notifier.send('team_nachricht', { msg }));
         return json(res, 200, { ok: true });
       }
 
@@ -411,6 +415,8 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
       audit(d, 'shop', 'bestellung.neu', `${payMethod === 'vorkasse' ? 'Bestellung (Vorkasse)' : 'Anfrage'} ${number} eingegangen (${total.toFixed(2)} €)`, order.id);
     });
     orderLimiter.hit(ip(req));
+    // Team bekommt eine Nachricht über die neue Bestellung (im Hintergrund)
+    notifier.fire(notifier.orderMail(order.id, 'team_bestellung'));
     // Bestellbestätigung per E-Mail (nur wenn eingerichtet). Ein Fehler hier stoppt die Bestellung nie.
     if (mailer) {
       let state = 'gesendet';
@@ -610,6 +616,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
       if (M === 'PUT') {
         const b = await readJson(req);
         const changes = [];
+        const before = { status: o.status, paymentStatus: o.paymentStatus };
         db.tx(d => {
           const x = d.orders.find(y => y.id === o.id);
           if (b.status && b.status !== x.status) { V.oneOf(b.status, V.ORDER_STATUS, 'Bestellstatus'); changes.push(`Bestellstatus: ${x.status} → ${b.status}`); x.status = b.status; }
@@ -621,6 +628,10 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
           x.history.push(...changes.map(c => ({ at: now(), by: who, change: c })));
           audit(d, who, 'bestellung.geaendert', `${x.number}: ${changes.join(', ')}`, x.id);
         });
+        // Automatische Kunden-E-Mails bei Statuswechsel (nur einmal pro Art, im Hintergrund)
+        const after = db.data.orders.find(x => x.id === o.id);
+        if (after.status !== before.status && ['versendet', 'storniert'].includes(after.status)) notifier.fire(notifier.orderMail(o.id, after.status));
+        if (after.paymentStatus !== before.paymentStatus && ['bezahlt', 'erstattet'].includes(after.paymentStatus)) notifier.fire(notifier.orderMail(o.id, after.paymentStatus));
         return json(res, 200, { ok: true, changes });
       }
     }

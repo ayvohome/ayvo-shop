@@ -36,7 +36,11 @@ function defaultShop() {
       anfrage: 'vielen Dank für deine Anfrage! Sie ist bei uns angekommen. Es wurde nichts bezahlt – wir melden uns mit allen Details.',
       mollie: 'vielen Dank für deine Bestellung! Sobald deine Zahlung bei Mollie bestätigt ist, geht es los.',
       versand: 'gute Nachrichten: Deine Bestellung ist unterwegs!',
+      bezahlt: 'wir haben deine Zahlung erhalten. Jetzt machen wir deine Bestellung fertig.',
+      zahlung_fehlgeschlagen: 'Deine Bestellung ist noch da – du kannst einfach noch einmal bezahlen.',
+      storniert: 'deine Bestellung wurde storniert.',
     },
+    autoMails: require('./notify').defaults(),
     compat: [
       { name: 'Home Assistant', status: 'ja', note: 'AYVO ist als Oberfläche für Home Assistant gedacht.' },
       ...['Philips Hue', 'IKEA Smart Home', 'Matter', 'Zigbee', 'Amazon Alexa', 'Google Home', 'Apple Home'].map(name => ({ name, status: 'unklar', note: 'Noch nicht bestätigt – das Team trägt es hier ein, sobald es getestet ist.' })),
@@ -58,6 +62,8 @@ function migrate(d) {
   d.settings.shop = { ...def, ...(d.settings.shop || {}) };
   d.settings.shop.mailTexts = { ...def.mailTexts, ...(d.settings.shop.mailTexts || {}) };
   d.settings.shop.company = { ...def.company, ...(d.settings.shop.company || {}) };
+  { const a = d.settings.shop.autoMails || {}; d.settings.shop.autoMails = { ...def.autoMails, ...a, on: { ...def.autoMails.on, ...(a.on || {}) } }; }
+  if (!d.mailSecrets || typeof d.mailSecrets !== 'object') d.mailSecrets = {};
   // Version 6: nur noch Versand – Abholung entfällt
   if (Array.isArray(d.settings.shippingMethods)) {
     const keep = d.settings.shippingMethods.filter(m => !/abhol/i.test(m.id + ' ' + m.label));
@@ -177,13 +183,13 @@ function activateOrderGiftcards(d, order) {
 /* ---------------- Shop-Daten zum Veröffentlichen (Netlify) ----------------
    Alles, was ALLE Besucher sehen sollen (Produkte, Texte, Rabattcodes, Zahlungs-Einstellungen …).
    NICHT dabei: Bestellungen, Kundendaten, Nachrichten, Protokoll, geheime Schlüssel. */
-const PRIVATE_KEYS = ['orders', 'messages', 'audit', 'sessions', 'customers', 'customerSessions', 'notify', 'returns', 'warranty', 'stats', 'paymentSecrets', 'idempotency'];
+const PRIVATE_KEYS = ['orders', 'messages', 'audit', 'sessions', 'customers', 'customerSessions', 'notify', 'returns', 'warranty', 'stats', 'paymentSecrets', 'mailSecrets', 'idempotency'];
 function exportData(d) {
   const out = {};
   for (const [k, v] of Object.entries(d)) if (!PRIVATE_KEYS.includes(k)) out[k] = JSON.parse(JSON.stringify(v));
   out.reviews = (d.reviews || []).filter(r => r.status === 'ok').map(r => ({ ...r, orderNumber: '' }));
   out.giftcards = (d.giftcards || []).map(g => ({ ...g, uses: [] }));
-  out.orders = []; out.messages = []; out.audit = []; out.sessions = []; out.customers = []; out.customerSessions = []; out.notify = []; out.returns = []; out.warranty = []; out.stats = { days: {} }; out.paymentSecrets = {};
+  out.orders = []; out.messages = []; out.audit = []; out.sessions = []; out.customers = []; out.customerSessions = []; out.notify = []; out.returns = []; out.warranty = []; out.stats = { days: {} }; out.paymentSecrets = {}; out.mailSecrets = {};
   out.publishedAt = new Date().toISOString();
   return out;
 }
@@ -262,7 +268,8 @@ function cleanAddress(a, i) {
    ctx: { db, req, res, url, p, M, json, fail, readJson, ip, cookies, setCookie, quoteCart, mediaUrl, mollie, baseUrl, audit }
    Rückgabe: true, wenn die Route behandelt wurde.
    ===================================================================== */
-function createExtras({ db, baseUrl, mollie, log }) {
+function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
+  const N = notifier || { fire() { }, orderMail: async () => 'aus', send: async () => 'aus' };
   const lim = { check: auth.createLimiter({ max: 40, windowMs: 15 * 60e3 }), form: auth.createLimiter({ max: 8, windowMs: 60 * 60e3 }), login: auth.createLimiter({ max: 8, windowMs: 15 * 60e3 }), lookup: auth.createLimiter({ max: 10, windowMs: 15 * 60e3 }) };
   const audit = (d, user, action, detail, ref = null) => { d.audit.push({ at: now(), user, action, detail, ref }); if (d.audit.length > 2000) d.audit.splice(0, d.audit.length - 2000); };
   const custCookie = (secure, token, maxAge) => `ayvo_kunde=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
@@ -282,13 +289,17 @@ function createExtras({ db, baseUrl, mollie, log }) {
     applyMollieStatus(order.id, pay.status, 'Mollie');
   }
   function applyMollieStatus(orderId, status, by) {
+    let mail = null;
     db.tx(d => {
       const o = d.orders.find(y => y.id === orderId); if (!o || !o.mollie) return;
       if (o.mollie.status === status) return;
+      if (status === 'paid' && o.paymentStatus !== 'bezahlt') mail = ['bezahlt', {}];
+      else if (['canceled', 'expired', 'failed'].includes(status)) mail = ['zahlung_fehlgeschlagen', { key: 'zahlung_' + o.mollie.id, reason: status }];
       o.mollie.status = status;
       if (status === 'paid' && o.paymentStatus !== 'bezahlt') { o.paymentStatus = 'bezahlt'; if (o.status === 'neu') o.status = 'bestaetigt'; activateOrderGiftcards(d, o); o.history.push({ at: now(), by, change: 'Zahlung über Mollie bestätigt' }); audit(d, by, 'zahlung.mollie', `${o.number} bezahlt (Mollie)`, o.id); }
       else if (['canceled', 'expired', 'failed'].includes(status)) o.history.push({ at: now(), by, change: `Mollie-Zahlung ${({ canceled: 'abgebrochen', expired: 'abgelaufen', failed: 'fehlgeschlagen' })[status]}` });
     });
+    if (mail) N.fire(N.orderMail(orderId, mail[0], mail[1]));
   }
 
   async function publicRoutes(c) {
@@ -348,6 +359,9 @@ function createExtras({ db, baseUrl, mollie, log }) {
         if (!items.length) throw new V.BadRequest('Bitte mindestens einen Artikel wählen.');
         const r = { id: crypto.randomUUID(), at: now(), orderNumber: o.number, email: o.customer.email, name: `${o.customer.firstName} ${o.customer.lastName}`, items, reason: V.str(b.reason, 60, { required: true, name: 'Grund' }), text: V.str(b.text, 1000, { name: 'Beschreibung' }), status: 'angemeldet' };
         db.tx(dd => { dd.returns.unshift(r); const x = dd.orders.find(y => y.id === o.id); x.history.push({ at: now(), by: 'Kunde', change: 'Retoure angemeldet' }); });
+        // Bestätigung an den Kunden + Nachricht ans Team (im Hintergrund)
+        N.fire(N.send('retoure_angemeldet', { ret: r, order: o }));
+        N.fire(N.send('team_retoure', { ret: r, order: o }));
         return json(c.res, 201, { ok: true }), true;
       }
       if (m[2] === 'pay') {
@@ -559,6 +573,14 @@ function createExtras({ db, baseUrl, mollie, log }) {
     }
     if (p === '/notify' || (m = p.match(/^\/notify\/([\w-]+)$/))) return crud('notify', b => ({ done: !!b.done }), 'Benachrichtigung');
     if (p === '/reviews' || (m = p.match(/^\/reviews\/([\w-]+)$/))) return crud('reviews', (b, old) => ({ status: V.oneOf(b.status || old.status, ['neu', 'ok', 'abgelehnt'], 'Status'), reply: V.str(b.reply ?? old.reply, 600, { name: 'Antwort' }) }), 'Bewertung');
+    if ((m = p.match(/^\/returns\/([\w-]+)$/)) && M === 'PUT') {
+      // Retouren-Status geändert -> Kunde bekommt automatisch Bescheid
+      const old = d.returns.find(x => x.id === m[1]); const was = old && old.status;
+      const handled = await crud('returns', (b, o) => ({ status: V.oneOf(b.status || o.status, ['angemeldet', 'genehmigt', 'erhalten', 'erstattet', 'abgelehnt'], 'Status'), teamNote: V.str(b.teamNote ?? o.teamNote, 600, { name: 'Notiz' }) }), 'Retoure');
+      const now2 = old && db.data.returns.find(x => x.id === old.id);
+      if (now2 && now2.status !== was && now2.status !== 'angemeldet') N.fire(N.send('retoure_status', { ret: now2 }));
+      return handled;
+    }
     if (p === '/returns' || (m = p.match(/^\/returns\/([\w-]+)$/))) return crud('returns', (b, old) => ({ status: V.oneOf(b.status || old.status, ['angemeldet', 'genehmigt', 'erhalten', 'erstattet', 'abgelehnt'], 'Status'), teamNote: V.str(b.teamNote ?? old.teamNote, 600, { name: 'Notiz' }) }), 'Retoure');
     if (p === '/warranty' || (m = p.match(/^\/warranty\/([\w-]+)$/))) return crud('warranty', (b, old) => ({ status: V.oneOf(b.status || old.status, ['neu', 'geprueft', 'abgelehnt'], 'Status') }), 'Garantie');
 
@@ -581,6 +603,31 @@ function createExtras({ db, baseUrl, mollie, log }) {
         stock: d.products.filter(x => x.stock != null && x.stock <= (d.settings.shop.lowStockAt ?? 5)).map(x => ({ id: x.id, name: x.name, stock: x.stock })),
       }), true;
     }
+    /* --- Automatische E-Mails (Version 8.5) --- */
+    if (p === '/automails' && M === 'GET') return json(c.res, 200, N.status ? N.status() : { active: false }), true;
+    if (p === '/automails' && M === 'PUT') {
+      const b = await readJson(req); const Nf = require('./notify');
+      const clean = Nf.cleanAutoMails(b, V);
+      const key = b.privateKey == null ? null : V.str(b.privateKey, 120, { name: 'Private Key' });
+      if (key && !/^[\w-]+$/.test(key)) throw new V.BadRequest('Private Key: nur Buchstaben, Zahlen, - und _');
+      db.tx(dd => {
+        dd.settings.shop.autoMails = clean;
+        if (key !== null && (key || b.clearPrivateKey)) dd.mailSecrets = { ...(dd.mailSecrets || {}), emailjsPrivateKey: key };
+        audit(dd, who, 'mails.einstellungen', 'Automatische E-Mails gespeichert' + (key ? ' (Private Key neu)' : ''));
+      });
+      return json(c.res, 200, N.status()), true;
+    }
+    if (p === '/automails/test' && M === 'POST') {
+      const b = await readJson(req); const Nf = require('./notify');
+      const kind = V.oneOf(b.kind || 'versendet', Object.keys(Nf.KINDS), 'Mail-Art'); const to = V.email(b.to);
+      if (!N.transport || !N.transport()) throw new V.BadRequest('Automatische E-Mails sind noch nicht eingerichtet: ' + (N.status().missing.join(', ') || 'Versandweg fehlt') + '.');
+      const order = { id: 'test', number: 'AY-TEST-00001', viewToken: '', type: 'bestellung', total: 399, paymentStatus: 'bezahlt', paymentLabel: 'Online bezahlen (Mollie)', customer: { firstName: 'Test', lastName: 'Kunde', email: to }, items: [{ qty: 1, name: 'AYVO Smart-Home-Display', total: 399 }], tracking: { carrier: 'DHL', number: '00340434161234567890' } };
+      const ret = { orderNumber: order.number, name: 'Test Kunde', email: to, items: [{ qty: 1, name: 'AYVO Smart-Home-Display' }], reason: 'Gefällt mir nicht', text: '', status: 'genehmigt', teamNote: 'Bitte gut verpackt zurückschicken.' };
+      const msg = { name: 'Test Kunde', email: to, message: 'Das ist eine Test-Nachricht aus dem Team-Panel.' };
+      const state = await N.send(kind, { order, ret, msg, reason: 'canceled' }, { force: true, to, throwErrors: true }).catch(e => { throw new V.BadRequest('Test-Mail fehlgeschlagen: ' + e.message); });
+      db.tx(dd => audit(dd, who, 'mails.test', `Test-Mail „${kind}“ an ${to}`));
+      return json(c.res, 200, { ok: state === 'gesendet', state }), true;
+    }
     if (p === '/shop' && M === 'GET') return json(c.res, 200, d.settings.shop), true;
     if (p === '/shop' && M === 'PUT') {
       const b = await readJson(req); const old = d.settings.shop;
@@ -591,7 +638,8 @@ function createExtras({ db, baseUrl, mollie, log }) {
         preorderBonus: { enabled: !!(b.preorderBonus || {}).enabled, percent: V.num((b.preorderBonus || {}).percent ?? 10, { min: 0, max: 50, name: 'Bonus in %' }), limit: Math.floor(V.num((b.preorderBonus || {}).limit ?? 100, { min: 0, max: 100000, name: 'Anzahl' })), label: V.str((b.preorderBonus || {}).label, 80, { name: 'Bonus-Text' }) },
         lowStockAt: Math.floor(V.num(b.lowStockAt ?? 5, { min: 0, max: 1000, name: 'Lagerwarnung ab' })),
         cookieBanner: b.cookieBanner !== false,
-        mailTexts: Object.fromEntries(['bestellung', 'anfrage', 'mollie', 'versand'].map(k => [k, V.str((b.mailTexts || {})[k] ?? old.mailTexts[k], 600, { name: 'Mail-Text' })])),
+        mailTexts: Object.fromEntries(['bestellung', 'anfrage', 'mollie', 'versand', 'bezahlt', 'zahlung_fehlgeschlagen', 'storniert'].map(k => [k, V.str((b.mailTexts || {})[k] ?? old.mailTexts[k], 600, { name: 'Mail-Text' })])),
+        autoMails: old.autoMails,
         compat: V.arr(b.compat ?? old.compat, 60, 'Kompatibilität').map(x => ({ name: V.str(x.name, 60, { required: true, name: 'System' }), status: V.oneOf(x.status || 'unklar', ['ja', 'geplant', 'nein', 'unklar'], 'Status'), note: V.str(x.note, 200, { name: 'Hinweis' }) })),
         seo: { siteUrl: V.str((b.seo || old.seo).siteUrl, 200, { name: 'Website-Adresse' }).replace(/\/+$/, ''), description: V.str((b.seo || old.seo).description, 170, { name: 'Beschreibung' }) },
         privacyFaq: V.arr(b.privacyFaq ?? old.privacyFaq, 20, 'Datenschutz-FAQ').map(f => ({ q: V.str(f.q, 200, { required: true, name: 'Frage' }), a: V.str(f.a, 1500, { required: true, name: 'Antwort' }) })),
@@ -651,7 +699,7 @@ function createExtras({ db, baseUrl, mollie, log }) {
     return false;
   }
 
-  return { publicRoutes, teamRoutes, orderView, orderGate, priceCart: (cart, o) => priceCart(db.data, cart, o), issueGiftcards, mollieStart, publicExtras: () => publicExtras(db.data), feedXml: (base, mu) => feedXml(db.data, base, mu), sitemapXml: base => sitemapXml(db.data, base) };
+  return { publicRoutes, teamRoutes, orderView, orderGate, priceCart: (cart, o) => priceCart(db.data, cart, o), issueGiftcards, mollieStart, applyMollieStatus, publicExtras: () => publicExtras(db.data), feedXml: (base, mu) => feedXml(db.data, base, mu), sitemapXml: base => sitemapXml(db.data, base) };
 }
 
 module.exports = { createExtras, publicEvents, EVENT_KINDS, exportData, PRIVATE_KEYS, migrate, defaultShop, allowed, ROLES, priceCart, discountUsage, issueGiftcards, activateOrderGiftcards, PLACE };
