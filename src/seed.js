@@ -23,8 +23,8 @@ function seedData() {
 
   const finishes = (prefix = '') => ([
     { id: id(), label: 'Schwarz', description: 'Wie das echte Gerät: dunkles Gehäuse, schwarze Glasfront.', price: 0, available: true, isDefault: true, hex: '#16171a', requires: [] },
-    { id: id(), label: 'Weiß', description: 'Helles Gehäuse für helle Räume.', price: 0, available: true, isDefault: false, hex: '#ecebe6', requires: [] },
-    { id: id(), label: 'Sand', description: 'Warmes, helles Beige. Passt zu Holz und hellen Wänden.', price: 0, available: true, isDefault: false, hex: '#cdb999', requires: [] },
+    { id: id(), label: 'Weiß', description: 'Helles Gehäuse für helle Räume.', price: 0, available: true, isDefault: false, hex: '#e9e6df', requires: [] },
+    { id: id(), label: 'Sand', description: 'Warmes, helles Beige. Passt zu Holz und hellen Wänden.', price: 0, available: true, isDefault: false, hex: '#c2a37a', requires: [] },
   ]);
 
   // ---------- Display ----------
@@ -40,7 +40,7 @@ function seedData() {
   const product = (o) => ({
     id: id(), currency: 'EUR', comparePrice: null, status: 'published', availability: 'preorder', stock: null, sku: '',
     images: [], features: [], specs: [], inBox: [], faq: [], related: [], groups: [], seoTitle: '', seoDescription: '',
-    devData: true, createdAt: t, updatedAt: t, ...o,
+    devData: false, createdAt: t, updatedAt: t, ...o,
   });
 
   const pDisplay = product({
@@ -103,7 +103,7 @@ function seedData() {
     payment: require('./payments').defaultPayment(),
     paymentSecrets: {},
     settings: {
-      previewBanner: 'Alle Bilder sind Demo-Darstellungen. Das echte Produkt kann anders aussehen.',
+      previewBanner: '',
       currency: 'EUR',
       vatRate: 19,
       pricesIncludeVat: true,

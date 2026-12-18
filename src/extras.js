@@ -26,7 +26,7 @@ function defaultShop() {
     maintenance: { enabled: false, text: 'Wir bauen gerade um und sind gleich wieder da.' },
     company: { firma: '', strasse: '', ort: '', telefon: '', email: '', register: '', ustid: '', verantwortlich: '', hoster: '' },
     closedText: 'Der Verkauf ist noch nicht freigeschaltet. Du kannst dich in die Warteliste eintragen – wir sagen dir Bescheid.',
-    demoNotice: { enabled: true, text: 'Alle Bilder sind Demo-Darstellungen. Das echte Produkt kann anders aussehen.' },
+    demoNotice: { enabled: false, text: 'Alle Bilder sind Demo-Darstellungen. Das echte Produkt kann anders aussehen.' },
     announce: { enabled: false, text: '', link: '' },
     preorderBonus: { enabled: false, percent: 10, limit: 100, label: 'Vorbestell-Bonus für die ersten 100' },
     lowStockAt: 5,
@@ -72,9 +72,23 @@ function migrate(d) {
   if (!d.migrations.sand) {
     for (const p of d.products || []) for (const g of p.groups || []) {
       if (g.visualRole !== 'body' || !Array.isArray(g.options) || g.options.some(o => /^sand$/i.test(o.label || ''))) continue;
-      g.options.push({ id: crypto.randomUUID(), label: 'Sand', description: 'Warmes, helles Beige. Passt zu Holz und hellen Wänden.', price: 0, available: true, isDefault: false, hex: '#cdb999', requires: [] });
+      g.options.push({ id: crypto.randomUUID(), label: 'Sand', description: 'Warmes, helles Beige. Passt zu Holz und hellen Wänden.', price: 0, available: true, isDefault: false, hex: '#c2a37a', requires: [] });
     }
     d.migrations.sand = true;
+  }
+  // Version 8.4 (Release): Demo-Hinweise einmalig ausschalten, Beispieldaten-Markierung weg,
+  // Farben Weiß/Sand an Davids Blender-Materialien (Kreideweiß/Sand) angleichen
+  if (!d.migrations.release) {
+    if (/Demo-Darstellungen|Beispieldaten/.test(d.settings.previewBanner || '')) d.settings.previewBanner = '';
+    if (d.settings.demoNotice) d.settings.demoNotice.enabled = false;
+    for (const p of d.products || []) {
+      p.devData = false;
+      for (const g of p.groups || []) if (g.visualRole === 'body') for (const o of g.options || []) {
+        if (/^sand$/i.test(o.label) && o.hex === '#cdb999') o.hex = '#c2a37a';
+        if (/^wei(ß|ss)$/i.test(o.label) && o.hex === '#ecebe6') o.hex = '#e9e6df';
+      }
+    }
+    d.migrations.release = true;
   }
   // Version 8.3: echte Rechtstexte + Kontakt statt Platzhalter/Vorlagen (nur wo noch nichts Eigenes steht)
   const { RECHTSTEXTE, KONTAKT } = require('./rechtstexte');

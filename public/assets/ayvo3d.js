@@ -591,7 +591,7 @@ window.AyvoVisual = (() => {
   /* ---------- Live-Ansicht (drehbar) ---------- */
   function viewer(container, { interactive = true, autoSpin = true } = {}) {
     const canvas = document.createElement('canvas'); canvas.className = 'v3d';
-    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Drehbare 3D-Ansicht (Konzept-Visualisierung)');
+    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Drehbare 3D-Ansicht');
     container.appendChild(canvas);
     const size = () => [container.clientWidth || 800, container.clientHeight || 600];
     let [w, h] = size();

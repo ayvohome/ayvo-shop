@@ -352,9 +352,9 @@
     if (p.images && p.images[index]) return { html: `<img src="${esc(p.images[index].url)}" alt="${esc(p.images[index].alt)}" loading="lazy">`, concept: false };
     // Ohne Foto und ohne 3D-Modell (z. B. Gutscheinkarte): ruhige Fläche mit dem Ayvo-Zeichen statt leerem Bild
     if (p.visual === 'none' || !p.visual) return { html: `<span class="img-ph" role="img" aria-label="${esc(p.name)}"><img src="/assets/logo-hell.svg" alt="" width="86" height="32"></span>`, concept: false };
-    return { html: visualImg(p.visual, lookFor(p, sel), w, h, `${p.name} – Konzept-Visualisierung`), concept: true };
+    return { html: visualImg(p.visual, lookFor(p, sel), w, h, `${p.name} – 3D-Ansicht`), concept: true };
   }
-  const CONCEPT = '<span class="concept">Konzept-Visualisierung</span>';
+  const CONCEPT = ''; // Release: keine Konzept-Hinweise mehr an Bildern
   /* v6.3 (schneller): Bilder werden nur gerechnet, wenn sie bald zu sehen sind, und nur in
      Pausen des Browsers (requestIdleCallback). Schon gerechnete Bilder kommen sofort aus dem Speicher.
      Vorher wurden alle Bilder der Seite direkt nacheinander gerechnet – das hat Scrollen ruckeln lassen. */
@@ -627,7 +627,7 @@
       : visualImg(kind, lk, w, h, alt, 0, 'cover') + CONCEPT;
     const heroStatic = hx('hero').image
       ? `<img class="cover" src="${esc(hx('hero').image)}" alt="${esc(hx('hero').alt)}" data-style="object-position:${esc(hx('hero').focus || 'center')}" loading="eager">`
-      : visualImg(main?.visual || 'display', { ...look, mount: 'stand' }, 1600, 1100, `${main ? main.name : 'AYVO Smart-Home-Display'} auf dem Standfuß – Konzept-Visualisierung`) + CONCEPT;
+      : visualImg(main?.visual || 'display', { ...look, mount: 'stand' }, 1600, 1100, `${main ? main.name : 'AYVO Smart-Home-Display'} auf dem Standfuß`) + CONCEPT;
     const live = !hx('hero').image && has3D && main;
     const name = main ? main.name : 'AYVO';
     const t1 = hx('hero').title1 || 'Dein Zuhause.', t2 = hx('hero').title2 || (hx('hero').title1 ? '' : 'Auf einen Blick.');
@@ -721,7 +721,7 @@
                 <p class="k8-fan-n">01 / ${String(CAN.length).padStart(2, '0')}</p>
                 <h3 class="k8-fan-h">${esc(CAN[0][1])}</h3>
                 <p class="k8-fan-p">${esc(CAN[0][2])}</p>
-                <a class="k8-more" href="#erleben" id="k8FanTry">In der Demo ansehen ${chev}</a>
+                <a class="k8-more" href="#erleben" id="k8FanTry">Ausprobieren ${chev}</a>
               </article>
             </div>
           </div>
@@ -737,7 +737,7 @@
             </ol>
             <div class="k8-try-demo">${demoHtml()}</div>
           </div>
-          <p class="k8-note">Konzept: Räume und Werte in der Vorschau sind Beispiele. Welche Geräte und Integrationen unterstützt werden, wird noch bekannt gegeben.</p>
+          
         </div>
       </section>
 
@@ -745,9 +745,9 @@
         <div class="k8-wrap">
           ${k8head('home', 'k8p', esc(life.title1 || 'Wand oder Tisch.'), esc(life.text || 'An der Wand im Flur oder auf dem Standfuß in der Küche. AYVO passt sich deinem Alltag an.'), 'k8-t3')}
           <div class="k8-duo">
-            <figure class="k8-duo-card a7-rv"><div class="k8-media">${slotImg('system', 'room:studiowall', { ...look, mount: 'wall' }, 1400, 1050, 'AYVO Smart-Home-Display an der Wand – Konzept-Visualisierung')}</div>
+            <figure class="k8-duo-card a7-rv"><div class="k8-media">${slotImg('system', 'room:studiowall', { ...look, mount: 'wall' }, 1400, 1050, 'AYVO Smart-Home-Display an der Wand')}</div>
               <figcaption><b>An der Wand.</b> Mit der Wandhalterung sitzt das Display flach und aufgeräumt, wie ein Bild mit Funktion.</figcaption></figure>
-            <figure class="k8-duo-card a7-rv"><div class="k8-media">${slotImg('lifestyle', 'room:kitchen', { ...look, mount: 'stand' }, 1400, 1050, 'AYVO Smart-Home-Display auf dem Standfuß im Wohnzimmer – Konzept-Visualisierung')}</div>
+            <figure class="k8-duo-card a7-rv"><div class="k8-media">${slotImg('lifestyle', 'room:kitchen', { ...look, mount: 'stand' }, 1400, 1050, 'AYVO Smart-Home-Display auf dem Standfuß im Wohnzimmer')}</div>
               <figcaption><b>Auf dem Standfuß.</b> Leicht geneigt, damit du es im Vorbeigehen und im Sitzen gut siehst.</figcaption></figure>
           </div>
         </div>
@@ -857,9 +857,9 @@
     if (!V.setScreen) return;
     const s = V.screenState();
     if (k === 'lights') { V.setScreen({ lights: !s.lights }); say(!s.lights ? 'Licht an' : 'Licht aus'); }
-    else if (k === 'music') { V.setScreen({ music: !s.music }); say(!s.music ? 'Musik läuft (Demo)' : 'Musik pausiert'); }
+    else if (k === 'music') { V.setScreen({ music: !s.music }); say(!s.music ? 'Musik läuft' : 'Musik pausiert'); }
     else if (k === 'temp') { const n = s.temp >= 24 ? 19 : s.temp + 1; V.setScreen({ temp: n }); say(`Ziel: ${n} °C`); }
-    else if (k === 'status') say('Alle Geräte sind verbunden (Demo)');
+    else if (k === 'status') say('Alle Geräte sind verbunden');
     else if (k === 'logo') say('Hallo! Ich bin Ayvo.');
   }
   let sayT;
@@ -877,7 +877,7 @@
         <label class="hx-mood"><span aria-hidden="true">Morgen</span><input type="range" id="hxMood" min="0" max="100" value="100" aria-label="Tageszeit von Morgen bis Nacht"><span aria-hidden="true">Nacht</span></label>
         <button type="button" class="btn ghost sm" id="arBtn">Ins Zimmer stellen</button>
       </div>
-      <p class="hx-hint" id="hxHint">Ziehen zum Drehen · Tipp auf den Bildschirm: Licht, Musik oder Temperatur · Lichtfarbe ist ein Konzept</p>`;
+      <p class="hx-hint" id="hxHint">Ziehen zum Drehen · Tipp auf den Bildschirm: Licht, Musik oder Temperatur</p>`;
   }
   function initHeroLive(main, look) {
     const host = $('#hx3d'); if (!host || !has3D) return;
@@ -1006,10 +1006,10 @@
     else if (/abend|gemütlich/.test(t)) { scene('Abend'); out = 'Abend-Stimmung ist an.'; }
     else if (/(alles|licht).*(aus)|gute nacht|schlafen/.test(t)) { scene('Alles aus'); V.setScreen?.({ lights: false }); out = 'Alles aus. Gute Nacht!'; }
     else if (/licht.*an|hell/.test(t)) { scene('Abend'); V.setScreen?.({ lights: true }); out = 'Licht ist an.'; }
-    else if (/musik|song|lied/.test(t)) { const on = !/aus|stop|pause/.test(t); V.setScreen?.({ music: on }); out = on ? 'Musik läuft (Demo).' : 'Musik ist pausiert.'; }
+    else if (/musik|song|lied/.test(t)) { const on = !/aus|stop|pause/.test(t); V.setScreen?.({ music: on }); out = on ? 'Musik läuft.' : 'Musik ist pausiert.'; }
     else if (/(\d{2}).*grad|temperatur.*?(\d{2})/.test(t)) { const n = Math.max(15, Math.min(28, +(t.match(/\d{2}/)[0]))); V.setScreen?.({ temp: n }); out = `Okay, ${n} °C.`; }
     else if (/wie spät|uhrzeit|zeit/.test(t)) out = `Es ist ${fmtTime(new Date())} Uhr.`;
-    else out = 'Das kann die Demo noch nicht. Probier „Kino“, „Musik an“ oder „22 Grad“.';
+    else out = 'Das kann ich hier noch nicht. Probier „Kino“, „Musik an“ oder „22 Grad“.';
     V.setScreen?.({ voice: raw.slice(0, 40) }); setTimeout(() => V.setScreen?.({ voice: '' }), 2600);
     $('#voiceOut').textContent = out;
   }
@@ -1063,8 +1063,8 @@
     return `<section class="section" id="vergleich"><div class="wrap">
       <div class="sec-head nv-center"><p class="eyebrow">Vergleich</p><h2 class="title">Groß oder Mini?</h2><p class="lead">Gleiche Oberfläche, zwei Größen. Technische Daten folgen, sobald sie feststehen.</p></div>
       <div class="cmp">
-        <div class="cmp-col"><div class="cmp-img">${img('display', `${main.name} – Konzept-Visualisierung`)}</div><h3>${esc(main.name.replace(/^AYVO\s*/, ''))}</h3><a class="btn primary sm" href="/produkt/${esc(main.slug)}" data-link>Ansehen</a></div>
-        <div class="cmp-col"><div class="cmp-img mini">${img('mini', 'AYVO Smart-Home-Display Mini – Konzept-Visualisierung')}</div><h3>Smart-Home-Display Mini ${mini ? '' : '<span class="tag-soon">geplant</span>'}</h3>${mini ? `<a class="btn primary sm" href="/produkt/${esc(mini.slug)}" data-link>Ansehen</a>` : '<a class="btn ghost sm" href="#warteliste">Vormerken</a>'}</div>
+        <div class="cmp-col"><div class="cmp-img">${img('display', `${main.name}`)}</div><h3>${esc(main.name.replace(/^AYVO\s*/, ''))}</h3><a class="btn primary sm" href="/produkt/${esc(main.slug)}" data-link>Ansehen</a></div>
+        <div class="cmp-col"><div class="cmp-img mini">${img('mini', 'AYVO Smart-Home-Display Mini')}</div><h3>Smart-Home-Display Mini ${mini ? '' : '<span class="tag-soon">geplant</span>'}</h3>${mini ? `<a class="btn primary sm" href="/produkt/${esc(mini.slug)}" data-link>Ansehen</a>` : '<a class="btn ghost sm" href="#warteliste">Vormerken</a>'}</div>
         <table class="cmp-table"><caption class="sr">Vergleich der beiden Displays</caption><thead><tr><th scope="col"><span class="sr">Merkmal</span></th><th scope="col">Display</th><th scope="col">Mini</th></tr></thead><tbody>${rows.map(([k, a, b]) => `<tr><th scope="row">${k}</th><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>
       </div>
     </div></section>`;
@@ -1226,7 +1226,7 @@
           <svg class="bulb" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>
           <span class="d-name">${n}</span><span class="d-val"><span>${t.toLocaleString('de-DE')} °C</span><b data-pct>Aus</b></span>
           <i class="d-bar" aria-hidden="true"><i></i></i></button>`).join('')}</div>
-        <p class="d-foot">Konzept-Oberfläche</p>
+        
       </div>
     </div>`;
   }
@@ -1489,7 +1489,7 @@
           <div class="price-line"><b id="priceTop">${eur(p.price)}</b>${p.comparePrice > p.price ? `<s class="muted" aria-label="statt ${eur(p.comparePrice)}">${eur(p.comparePrice)}</s><em class="sale-tag">Sale −${Math.round((1 - p.price / p.comparePrice) * 100)} %</em>` : ''}<span class="vat">inkl. ${esc(state.settings.vatRate)} % MwSt., zzgl. <a href="/rechtliches/versand" data-link>Versand</a></span></div>${deliveryLine()}
           <p class="u-d43169 avail ${ac}"><i></i>${al}${p.lowStock ? ' – nur noch wenige da' : ''}</p>
           ${p.preview ? '<p class="devnote"><b>Vorschau</b> – dieses Produkt ist nicht veröffentlicht und nur für das Team sichtbar.</p>' : ''}
-          ${p.devData ? '<p class="devnote">Beispieldaten: Preis und Angaben sind noch nicht final.</p>' : ''}
+          
           <form id="cfg" novalidate></form>
           <div class="summary" aria-live="polite"><table id="sum"></table></div>
           <div class="add-row">

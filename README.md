@@ -1,14 +1,18 @@
-# AYVO Shop (Version 8.0)
+# AYVO Shop (Version 8.4)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
 geschütztes **Team-Panel unter `/team`**.
 
-> **Hinweis:** Alle Bilder sind **Demo-Darstellungen** (steht auch im Shop). Preise und Angaben
-> vor dem Start im Team-Panel prüfen. Rechtstexte sind **Vorlagen mit Platzhaltern** –
-> eigene Daten eintragen und rechtlich prüfen lassen.
+> **Hinweis:** Preise und Angaben vor dem Start im Team-Panel prüfen.
 
 ---
+
+## 8.4 = Release-Stand (18.12.)
+- Alle Demo- und Konzept-Hinweise sind raus (Bilder, Startseite, Sprachassistent, Fußzeile, Team-Panel).
+- Beispiel-Banner und Demo-Hinweis sind aus; bestehende Daten werden beim Start einmal angepasst (Migration `release`).
+- Ausführungen Weiß und Sand nutzen jetzt genau die Farben aus den Blender-Materialien (Weiß #e9e6df, Sand #c2a37a).
+- 3D-Modelle: die gelieferte ZIP `02_3D_Web_Models` ist identisch mit den Modellen, die seit 7.3 eingebaut sind.
 
 ## 8.1 = Verschlüsseltes Start-Passwort im Repo (17.12.)
 

@@ -14,7 +14,7 @@
   const V = window.AyvoVisual; const has3D = V && V.supported();
   const STATUS = { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert' };
   const AVAIL = { in_stock: 'Verfügbar', preorder: 'Vorbestellbar', out_of_stock: 'Ausverkauft', coming_soon: 'Demnächst' };
-  const VISUAL = { display: 'Smart-Home-Display', mini: 'Smart-Home-Display Mini', wallmount: 'Wandhalterung', stand: 'Standfuß', bundle: 'Set', none: 'Kein 3D-Konzeptbild' };
+  const VISUAL = { display: 'Smart-Home-Display', mini: 'Smart-Home-Display Mini', wallmount: 'Wandhalterung', stand: 'Standfuß', bundle: 'Set', none: 'Kein 3D-Bild' };
   const ORDER = { neu: 'Neu', bestaetigt: 'Bestätigt', in_bearbeitung: 'In Bearbeitung', versandbereit: 'Versandbereit', versendet: 'Versendet', abgeschlossen: 'Abgeschlossen', storniert: 'Storniert' };
   const PAY = { keine_zahlung: 'Keine Zahlung (Anfrage)', offen: 'Offen', bezahlt: 'Bezahlt', erstattet: 'Erstattet' };
 
@@ -159,7 +159,7 @@
   }
   const go = h => { location.hash = h; };
 
-  /* Bild eines Produkts (echtes Foto oder 3D-Konzept) */
+  /* Bild eines Produkts (echtes Foto oder 3D-Bild) */
   function thumb(p, w = 320, h = 240) {
     if (p.imageUrls?.[0]) return `<img src="${esc(p.imageUrls[0])}" alt="">`;
     if (has3D && p.visual && p.visual !== 'none') {
@@ -371,7 +371,7 @@
               <div><label class="fl" for="e-slug">URL-Slug</label><input class="in" id="e-slug" data-k="slug" maxlength="80"><p class="hint">Wird automatisch aus dem Namen erzeugt. Shop-Adresse: /produkt/<b id="slugPrev"></b></p></div>
               <div><label class="fl" for="e-sku">SKU / Artikelnummer</label><input class="in" id="e-sku" data-k="sku" maxlength="60"></div>
               <div class="full"><label class="fl" for="e-short">Kurzbeschreibung</label><input class="in" id="e-short" data-k="short" maxlength="200"></div>
-              <div><label class="fl" for="e-visual">3D-Konzeptbild</label><select class="in" id="e-visual" data-k="visual">${Object.entries(VISUAL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><p class="hint">Wird nur gezeigt, solange keine echten Fotos hochgeladen sind.</p></div>
+              <div><label class="fl" for="e-visual">3D-Bild</label><select class="in" id="e-visual" data-k="visual">${Object.entries(VISUAL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><p class="hint">Wird nur gezeigt, solange keine echten Fotos hochgeladen sind.</p></div>
               <div><label class="fl"><input type="checkbox" data-k="devData" class="u-487b71">Als Beispieldaten kennzeichnen</label><p class="hint">Zeigt im Shop den Hinweis „Beispieldaten“.</p></div>
             </div></section>
           <section class="panel sec" id="s-besch"><h2>2. Beschreibung</h2>
@@ -466,7 +466,7 @@
         ${i ? '' : '<span class="tag-main">Hauptbild</span>'}
         <input class="in" data-alt="${i}" value="${esc(im.alt)}" placeholder="Alternativtext (was ist zu sehen?)" aria-label="Alternativtext">
         <div class="acts"><button type="button" class="mini" data-mv="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Nach vorne">←</button><button type="button" class="mini" data-mv="${i}" data-d="1" ${i < p.images.length - 1 ? '' : 'disabled'} aria-label="Nach hinten">→</button>
-        ${i ? `<button type="button" class="mini" data-main="${i}" title="Als Hauptbild" aria-label="Als Hauptbild">★</button>` : ''}<button type="button" class="mini del" data-rmi="${i}" aria-label="Bild entfernen">✕</button></div></div></div>`).join('') || '<p class="muted small">Noch keine echten Bilder. Im Shop wird solange das 3D-Konzeptbild gezeigt.</p>';
+        ${i ? `<button type="button" class="mini" data-main="${i}" title="Als Hauptbild" aria-label="Als Hauptbild">★</button>` : ''}<button type="button" class="mini del" data-rmi="${i}" aria-label="Bild entfernen">✕</button></div></div></div>`).join('') || '<p class="muted small">Noch keine echten Bilder. Im Shop wird solange das 3D-Bild gezeigt.</p>';
       $$('[data-alt]').forEach(i => i.addEventListener('input', () => { p.images[i.dataset.alt].alt = i.value; markDirty(); }));
       $$('[data-mv]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.mv, j = i + +b.dataset.d; [p.images[i], p.images[j]] = [p.images[j], p.images[i]]; markDirty(); drawImages(); preview(); }));
       $$('[data-main]').forEach(b => b.addEventListener('click', () => { const [im] = p.images.splice(+b.dataset.main, 1); p.images.unshift(im); markDirty(); drawImages(); preview(); }));
@@ -725,7 +725,7 @@
      ===================================================================== */
   async function pMedia() {
     const media = await api('/api/team/media');
-    main.innerHTML = `<div class="head"><div><h1>Medien / Bilder</h1><p class="muted">${media.length} Bilder. Ersetze die 3D-Konzeptbilder durch echte Produktfotos.</p></div></div>
+    main.innerHTML = `<div class="head"><div><h1>Medien / Bilder</h1><p class="muted">${media.length} Bilder. Ersetze die 3D-Bilder durch echte Produktfotos.</p></div></div>
       <div class="panel"><div class="drop" id="drop" tabindex="0" role="button" aria-label="Bilder hochladen">Bilder hierher ziehen oder <u>klicken</u> zum Auswählen<br><span class="small">JPG, PNG, WebP · max. 8 MB</span></div><input type="file" id="mfile" accept="image/jpeg,image/png,image/webp" multiple hidden></div>
       <div class="media-grid">${media.map(m => `<div class="imgc"><img src="${esc(m.url)}" alt="${esc(m.alt)}"><div class="b">
         <span class="small muted">${esc(m.originalName || m.file)} · ${Math.round(m.size / 1024)} KB${m.width ? ` · ${m.width}×${m.height}` : ''}</span>
@@ -766,7 +766,7 @@
     dirty = false;
     const markDirty = () => { dirty = true; $('#hDirty').textContent = 'Ungespeicherte Änderungen'; };
     leaveGuard = () => !dirty || confirm('Es gibt ungespeicherte Änderungen. Trotzdem verlassen?');
-    main.innerHTML = `<div class="head"><div><h1>Startseite</h1><p class="muted">Bilder und Texte der Startseite. Ohne eigenes Bild zeigt der Shop automatisch das 3D-Konzeptbild.</p></div>
+    main.innerHTML = `<div class="head"><div><h1>Startseite</h1><p class="muted">Bilder und Texte der Startseite. Ohne eigenes Bild zeigt der Shop automatisch das 3D-Bild.</p></div>
         <a class="btn ghost sm" href="/" target="_blank" rel="noopener">Startseite ansehen ↗</a></div>
       ${Object.entries(SLOTS).map(([k, S]) => `<div class="panel home-slot" data-slot="${k}"><h2>${S.name}</h2>
         <div class="home-grid">
@@ -787,7 +787,7 @@
     const prev = k => {
       const box = $(`[data-slot="${k}"] [data-prev]`), x = state[k], S = SLOTS[k];
       if (x.image) box.innerHTML = `<img src="${esc(x.image)}" alt="${esc(x.alt)}" data-style="object-position:${esc(x.focus)}"><span class="tag">Eigenes Bild</span>`;
-      else { box.innerHTML = `<img alt="3D-Konzeptbild" src="${has3D ? V.render(S.kind, S.look, S.w, S.h) : ''}"><span class="tag">3D-Konzeptbild (Standard)</span>`; }
+      else { box.innerHTML = `<img alt="3D-Bild" src="${has3D ? V.render(S.kind, S.look, S.w, S.h) : ''}"><span class="tag">3D-Bild (Standard)</span>`; }
       $(`[data-slot="${k}"] [data-clear]`).disabled = !x.image;
     };
     Object.keys(SLOTS).forEach(k => {

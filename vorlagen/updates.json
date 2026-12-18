@@ -2,6 +2,15 @@
   "hinweis": "Vorlagen für Update-Texte. Wird NICHT automatisch gepostet – ein Mensch kopiert den Text, prüft ihn und veröffentlicht ihn selbst.",
   "updates": [
     {
+      "version": "8.4.0",
+      "datum": "2026-12-18",
+      "titel": "Bereit für den Start",
+      "punkte": [
+        "Der Shop ist jetzt im Release-Stand: keine Demo-Hinweise mehr",
+        "Weiß und Sand sehen jetzt genauso aus wie unsere echten Gehäusefarben"
+      ]
+    },
+    {
       "version": "8.0.0",
       "datum": "2026-12-17",
       "titel": "Neuer Look mit Geist-Logo",

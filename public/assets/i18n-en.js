@@ -510,5 +510,7 @@ window.AYVO_EN = {
   "Discord-Zahlen werden geladen …": "Loading Discord numbers …",
   "Komm in unsere Discord-Community": "Join our Discord community",
   "Stell Fragen, teile Ideen und bleib auf dem Laufenden.": "Ask questions, share ideas and stay up to date.",
-  "Der Community-Link folgt.": "The community link is coming soon."
+  "Der Community-Link folgt.": "The community link is coming soon.",
+  "Ziehen zum Drehen · Tipp auf den Bildschirm: Licht, Musik oder Temperatur": "Drag to rotate · Tap the screen: light, music or temperature",
+  "Drehbare 3D-Ansicht": "Rotatable 3D view"
 };
