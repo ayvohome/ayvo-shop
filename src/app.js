@@ -47,7 +47,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.emailjs.com https://discord.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.mollie.com",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.emailjs.com https://discord.com https://api.ayvo-home.eu; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.mollie.com",
       ...extra,
     };
   }
@@ -90,12 +90,28 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   const isBuyable = p => p.status === 'published' && p.availability !== 'out_of_stock' && p.availability !== 'coming_soon' && (p.stock == null || p.stock > 0);
   const publishedProducts = () => db.data.products.filter(p => p.status === 'published');
   // EmailJS: Service-ID, Template-ID und Public Key sind laut EmailJS zum Veröffentlichen gedacht (kein Geheimnis)
+  // Version 8.6: Community-Zahlen von der Ayvo-API (zählt der Ayvo-Bot direkt im Discord)
+  const STATS_DEFAULT = 'https://api.ayvo-home.eu/v1/public/stats';
+  const statsUrl = () => { const u = ((db.data.settings.community || {}).statsUrl); return u === '' ? '' : (u || STATS_DEFAULT); };
+  let statsCache = { at: 0, url: '', data: null };
+  async function communityStats() {
+    const url = statsUrl(); if (!url) return null;
+    if (statsCache.url === url && statsCache.data && Date.now() - statsCache.at < 60e3) return statsCache.data;
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error('Statistik ' + r.status);
+    const j = await r.json();
+    const n = v => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+    const data = { members: n(j.members), online: n(j.online), voice: n(j.voice), updatedAt: typeof j.updatedAt === 'string' ? j.updatedAt.slice(0, 40) : null };
+    if (data.members == null && data.online == null) throw new Error('Statistik ohne Zahlen');
+    statsCache = { at: Date.now(), url, data };
+    return data;
+  }
   const emailjsCfg = () => { const e = db.data.settings.emailjs || {}; return e.serviceId && e.templateId && e.publicKey ? { serviceId: e.serviceId, templateId: e.templateId, publicKey: e.publicKey } : null; };
   const deliveryCfg = () => ({ minDays: 3, maxDays: 7, note: '', ...(db.data.settings.delivery || {}) });
   function publicSettings() {
     const s = db.data.settings;
     Pay.setMollieApi(mollieOn());
-    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: Object.fromEntries(Object.entries(s.legal || {}).map(([k, t]) => [k, Legal.fillLegal(t, (s.shop || {}).company, ((s.shop || {}).seo || {}).siteUrl || baseUrl)])), home: publicHome(), launch: s.launch || { date: null, label: '' }, delivery: deliveryCfg(), mailOn: !!mailer, emailjs: emailjsCfg(), community: { discordUrl: (s.community || {}).discordUrl || '', discordServerId: (s.community || {}).discordServerId || '', reviews: ((s.community || {}).reviews || []) }, ...extras.publicExtras() };
+    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: Object.fromEntries(Object.entries(s.legal || {}).map(([k, t]) => [k, Legal.fillLegal(t, (s.shop || {}).company, ((s.shop || {}).seo || {}).siteUrl || baseUrl)])), home: publicHome(), launch: s.launch || { date: null, label: '' }, delivery: deliveryCfg(), mailOn: !!mailer, emailjs: emailjsCfg(), community: { discordUrl: (s.community || {}).discordUrl || '', discordServerId: (s.community || {}).discordServerId || '', statsUrl: statsUrl(), reviews: ((s.community || {}).reviews || []) }, ...extras.publicExtras() };
   }
   const HOME_SLOTS = ['hero', 'system', 'lifestyle'];
   const HOME_NAMES = { hero: 'Startseite: Titelbild', system: 'Startseite: Das AYVO System', lifestyle: 'Startseite: Lifestyle-Bild' };
@@ -234,6 +250,10 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         return json(res, 200, { ok: true });
       }
       if (p.startsWith('/api/') && await extras.publicRoutes({ p, M, req, res, url, json, fail, readJson, readBody, ip: ip(req), cookies: cookies(req), quoteCart, secure: secureCookie })) return;
+      if (p === '/api/community/stats' && M === 'GET') {
+        try { const s = await communityStats(); return s ? json(res, 200, s, { 'Cache-Control': 'public, max-age=60' }) : fail(res, 404, 'Keine Statistik eingerichtet.'); }
+        catch (e) { return fail(res, 502, 'Statistik gerade nicht erreichbar.'); }
+      }
       if (p === '/api/contact' && M === 'POST') {
         if (contactLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.');
         const b = await readJson(req);
@@ -710,6 +730,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         community: {
           discordUrl: /^https:\/\/(discord\.gg|discord\.com)\//.test(String(b.community?.discordUrl || '')) ? String(b.community.discordUrl).slice(0, 200) : '',
           // v8: Server-ID für die Live-Mitgliederzahl (Discord-Widget muss im Server eingeschaltet sein)
+          statsUrl: (() => { const u = String(b.community?.statsUrl ?? STATS_DEFAULT).trim(); if (u && !/^https:\/\/[\w.-]+(:\d+)?\/[\w./?=&-]*$/.test(u)) throw new V.BadRequest('Statistik-Adresse bitte so: https://api.ayvo-home.eu/v1/public/stats'); return u.slice(0, 200); })(),
           discordServerId: /^\d{17,20}$/.test(String(b.community?.discordServerId || '').trim()) ? String(b.community.discordServerId).trim() : '',
           reviews: V.arr(b.community?.reviews || [], 30, 'Kundenstimmen').map(r => ({ name: V.str(r.name, 60, { required: true, name: 'Name' }), text: V.str(r.text, 400, { required: true, name: 'Text' }), stars: Math.max(1, Math.min(5, Math.round(Number(r.stars) || 5))) })),
         },

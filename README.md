@@ -1,4 +1,4 @@
-# AYVO Shop (Version 8.5)
+# AYVO Shop (Version 8.6)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -7,6 +7,12 @@ geschütztes **Team-Panel unter `/team`**.
 > **Hinweis:** Preise und Angaben vor dem Start im Team-Panel prüfen.
 
 ---
+
+## 8.6 = Community-Zahlen von der Ayvo-API (18.12.)
+- Mitglieder, gerade online und „im Sprachkanal“ kommen jetzt von `https://api.ayvo-home.eu/v1/public/stats`.
+- Der Shop-Server fragt die API ab (60 Sekunden Zwischenspeicher) unter `/api/community/stats`; die Netlify-/HTML-Version fragt direkt.
+- Discord-Widget (Server-ID) liefert nur noch Servername und Avatare und springt ein, wenn die Ayvo-API nicht antwortet.
+- Adresse im Team-Panel unter Einstellungen → Community änderbar (leer = aus), Test-Knopf prüft beides.
 
 ## 8.5 = Automatische E-Mails (18.12.)
 Der Shop schreibt jetzt von selbst, wenn sich etwas tut. Einstellbar im Team-Panel unter

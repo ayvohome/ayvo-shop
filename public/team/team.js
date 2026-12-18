@@ -876,7 +876,8 @@
       <div class="panel" id="amPanel"><h2>Automatische E-Mails</h2><p class="small muted">Lädt …</p></div>
       <div class="panel"><h2>Verkaufsstart</h2><div class="grid2"><div><label class="fl" for="ld">Starttermin (für den Countdown)</label><input class="in" id="ld" type="date" value="${esc(s.launch?.date || '')}"><p class="hint">Leer = im Shop steht „Termin folgt“.</p></div><div><label class="fl" for="ll">Text dazu (optional)</label><input class="in" id="ll" maxlength="120" value="${esc(s.launch?.label || '')}" placeholder="z. B. Auslieferung ab"></div></div><p class="u-5371db hint">Einträge der Warteliste landen unter <b>Nachrichten</b>.</p></div>
       <div class="panel"><h2>Community</h2><label class="fl" for="dc">Discord-Einladungslink</label><input class="in" id="dc" value="${esc(s.community?.discordUrl || '')}" placeholder="https://discord.gg/…"><p class="hint">Nur Links von discord.gg oder discord.com. Leer = kein Discord-Knopf.</p>
-        <label class="fl" for="dcs">Discord-Server-ID (für die Live-Mitgliederzahl)</label><input class="in" id="dcs" inputmode="numeric" value="${esc(s.community?.discordServerId || '')}" placeholder="z. B. 123456789012345678" autocomplete="off" spellcheck="false"><p class="hint">So geht es: In Discord <b>Servereinstellungen → Widget</b> öffnen, <b>Server-Widget aktivieren</b> einschalten und dort die <b>Server-ID</b> kopieren. Am besten auch einen <b>Einladungskanal</b> wählen, dann zeigt der Shop die Gesamtzahl der Mitglieder. Leer = keine Zahlen, nur der Discord-Knopf.</p><p class="row"><button type="button" class="btn ghost sm" id="dcsTest">Verbindung testen</button></p><p class="small muted" id="dcsOut" role="status"></p>
+        <label class="fl" for="dcst">Community-Zahlen (Ayvo-API)</label><input class="in" id="dcst" value="${esc(s.community?.statsUrl ?? 'https://api.ayvo-home.eu/v1/public/stats')}" placeholder="https://api.ayvo-home.eu/v1/public/stats" autocomplete="off" spellcheck="false"><p class="hint">Von hier kommen Mitglieder, gerade online und im Sprachkanal. Leer = nur Discord-Widget (unten).</p>
+        <label class="fl" for="dcs">Discord-Server-ID (Servername und Avatare, Ersatz für die Zahlen)</label><input class="in" id="dcs" inputmode="numeric" value="${esc(s.community?.discordServerId || '')}" placeholder="z. B. 123456789012345678" autocomplete="off" spellcheck="false"><p class="hint">So geht es: In Discord <b>Servereinstellungen → Widget</b> öffnen, <b>Server-Widget aktivieren</b> einschalten und dort die <b>Server-ID</b> kopieren. Am besten auch einen <b>Einladungskanal</b> wählen, dann zeigt der Shop die Gesamtzahl der Mitglieder. Leer = keine Zahlen, nur der Discord-Knopf.</p><p class="row"><button type="button" class="btn ghost sm" id="dcsTest">Verbindung testen</button></p><p class="small muted" id="dcsOut" role="status"></p>
         <h3 class="u-88f8ba">Kundenstimmen <button class="btn ghost sm" id="addRev">+ Stimme</button></h3><p class="hint">Nur echte Stimmen eintragen, die du veröffentlichen darfst. Leer = der Shop zeigt „Noch keine Stimmen“.</p><div id="revs"></div></div>
       <div class="panel"><h2>Rechtliche Seiten</h2>${Object.entries(LEG).map(([k, l]) => `<label class="u-002535 fl" for="lg-${k}">${l} <a class="small" href="/rechtliches/${k}" target="_blank" rel="noopener">ansehen ↗</a></label><textarea class="in" id="lg-${k}" rows="4">${esc(s.legal[k])}</textarea>`).join('')}</div>
       <div class="savebar"><button class="btn primary" id="ssave">Einstellungen speichern</button></div>`;
@@ -919,15 +920,20 @@
     // Community: Discord-Widget testen (gleiche öffentlichen Abfragen wie im Shop, ohne Token)
     $('#dcsTest').addEventListener('click', e => busy(e.currentTarget, async () => {
       const out = $('#dcsOut'); out.textContent = 'Teste …';
+      // 1) Ayvo-API über den eigenen Server (gilt die gespeicherte Adresse)
+      let ay = '';
+      try { const r = await fetch('/api/community/stats', { cache: 'no-store' }); const j = await r.json(); ay = r.ok ? `Ayvo-API: ${j.members ?? '–'} Mitglieder, ${j.online ?? '–'} online, ${j.voice ?? 0} im Sprachkanal. ` : 'Ayvo-API: ' + (j.error || 'keine Antwort') + ' (Adresse speichern und nochmal testen). '; }
+      catch { ay = 'Ayvo-API: nicht erreichbar. '; }
       const id = $('#dcs').value.replace(/\D/g, '');
-      if (!/^\d{17,20}$/.test(id)) { out.textContent = 'Server-ID falsch: Sie hat 17 bis 20 Ziffern. In Discord unter Servereinstellungen → Widget kopieren.'; return; }
+      if (!id) { out.textContent = ay + 'Discord-Widget: keine Server-ID (dann ohne Servername und Avatare).'; return; }
+      if (!/^\d{17,20}$/.test(id)) { out.textContent = ay + 'Server-ID falsch: Sie hat 17 bis 20 Ziffern. In Discord unter Servereinstellungen → Widget kopieren.'; return; }
       const get = async url => {
         const c = new AbortController(); const t = setTimeout(() => c.abort(), 6000);
         try { const r = await fetch(url, { signal: c.signal, credentials: 'omit', cache: 'no-store' }); return { status: r.status, data: r.ok ? await r.json() : null }; }
         catch { return { status: 0, data: null }; } finally { clearTimeout(t); }
       };
       const w = await get('https://discord.com/api/guilds/' + id + '/widget.json');
-      if (w.status === 403) { out.textContent = 'Widget ist aus: In Discord Servereinstellungen → Widget → Server-Widget aktivieren.'; return; }
+      if (w.status === 403) { out.textContent = ay + 'Widget ist aus: In Discord Servereinstellungen → Widget → Server-Widget aktivieren.'; return; }
       if (w.status === 404 || w.status === 400) { out.textContent = 'Server-ID falsch: Diesen Server gibt es nicht. Bitte die ID aus Servereinstellungen → Widget kopieren.'; return; }
       if (w.status === 429) { out.textContent = 'Zu viele Anfragen an Discord. Bitte kurz warten und nochmal testen.'; return; }
       if (!w.data) { out.textContent = 'Discord ist gerade nicht erreichbar. Internet prüfen und nochmal testen.'; return; }
@@ -935,11 +941,11 @@
       const code = (($('#dc').value || '') + ' ' + (w.data.instant_invite || '')).match(/(?:discord\.gg|discord(?:app)?\.com\/invite)\/([A-Za-z0-9-]{2,64})/i)?.[1];
       let total = null;
       if (code) { const iv = await get('https://discord.com/api/v10/invites/' + encodeURIComponent(code) + '?with_counts=true'); if (iv.data && (!iv.data.guild || String(iv.data.guild.id) === id) && Number.isFinite(iv.data.approximate_member_count)) total = iv.data.approximate_member_count; }
-      out.textContent = 'Verbunden: ' + (w.data.name || 'Discord-Server') + ' – ' + fmt(w.data.presence_count || 0) + ' online, ' +
+      out.textContent = ay + 'Discord verbunden: ' + (w.data.name || 'Discord-Server') + ' – ' + fmt(w.data.presence_count || 0) + ' online, ' +
         (total != null ? fmt(total) + ' Mitglieder' : 'Gesamtzahl unbekannt (Einladungslink oben eintragen oder im Widget einen Einladungskanal wählen)') + '. Speichern nicht vergessen.';
     }));
     $('#ssave').addEventListener('click', e => busy(e.currentTarget, async () => {
-      await api('/api/team/settings', { method: 'PUT', body: { previewBanner: $('#sb').value, vatRate: +$('#vat').value, shippingMethods: ships.map(m => ({ ...m, price: m.price ?? 0 })), contact: { email: $('#ce').value, phone: $('#cp').value, address: $('#ca').value }, legal: Object.fromEntries(Object.keys(LEG).map(k => [k, $('#lg-' + k).value])), delivery: { minDays: +$('#dmin').value || 0, maxDays: +$('#dmax').value || 0 }, emailjs: ejVals(), launch: { date: $('#ld').value || null, label: $('#ll').value }, community: { discordUrl: $('#dc').value.trim(), discordServerId: $('#dcs').value.replace(/\D/g, ''), reviews: revs.filter(r => r.name.trim() && r.text.trim()) } } });
+      await api('/api/team/settings', { method: 'PUT', body: { previewBanner: $('#sb').value, vatRate: +$('#vat').value, shippingMethods: ships.map(m => ({ ...m, price: m.price ?? 0 })), contact: { email: $('#ce').value, phone: $('#cp').value, address: $('#ca').value }, legal: Object.fromEntries(Object.keys(LEG).map(k => [k, $('#lg-' + k).value])), delivery: { minDays: +$('#dmin').value || 0, maxDays: +$('#dmax').value || 0 }, emailjs: ejVals(), launch: { date: $('#ld').value || null, label: $('#ll').value }, community: { discordUrl: $('#dc').value.trim(), discordServerId: $('#dcs').value.replace(/\D/g, ''), statsUrl: $('#dcst').value.trim(), reviews: revs.filter(r => r.name.trim() && r.text.trim()) } } });
       toast('Einstellungen gespeichert.');
     }));
   }

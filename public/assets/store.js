@@ -9,6 +9,10 @@
    2. Einladungscode aus discordUrl oder instant_invite?
       GET https://discord.com/api/v10/invites/{code}?with_counts=true
       -> approximate_member_count (Gesamtzahl Mitglieder)
+   Seit 8.6 zuerst: Ayvo-API (/api/community/stats im eigenen Server, der
+   https://api.ayvo-home.eu/v1/public/stats abfragt; ohne Server direkt).
+   -> members, online, voice. Discord (oben) nur noch für Name + Avatare
+   oder als Ersatz, wenn die Ayvo-API nicht antwortet.
    Beides ist öffentlich und braucht keinen Token. Ergebnis 5 Minuten in
    sessionStorage, Zeitlimit 6 Sekunden, Fehler werden leise abgefangen.
    Ehrlich: Es werden nur echte Zahlen von Discord gezeigt, sonst keine.
@@ -86,11 +90,48 @@
   }
   function writeCache(k, v) { try { sessionStorage.setItem(k, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { } }
 
-  // Liefert { state: 'ok'|'off', name, online, total, members, invite }
-  function load(id, url) {
-    var k = KEY + id + '|' + inviteCode(url);
+  // Ayvo-API: erst über den eigenen Server, sonst direkt (Netlify/HTML)
+  function ayvoStats(statsUrl) {
+    var num = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : null; };
+    var pick = function (r) {
+      var d = r.ok && r.data; if (!d) return null;
+      var s = { total: num(d.members), online: num(d.online), voice: num(d.voice) };
+      return s.total == null && s.online == null ? null : s;
+    };
+    return getJSON('/api/community/stats').then(function (r) {
+      var s = pick(r); if (s || !statsUrl) return s;
+      return getJSON(statsUrl).then(pick);
+    });
+  }
+
+  // Liefert { state: 'ok'|'off', name, online, total, voice, members, invite }
+  function load(id, url, statsUrl) {
+    var k = KEY + id + '|' + inviteCode(url) + '|' + (statsUrl || '');
     var hit = readCache(k);
     if (hit) return Promise.resolve(hit);
+    return ayvoStats(statsUrl).then(function (s) {
+      if (!s) return discordOnly(id, url);
+      var res = { state: 'ok', name: '', online: s.online, total: s.total, voice: s.voice, invite: '', members: [] };
+      if (!/^\d{17,20}$/.test(id)) return res;
+      // Name + Avatare vom Discord-Widget dazu (Zahlen bleiben von der Ayvo-API)
+      return getJSON(API + '/guilds/' + id + '/widget.json').then(function (w) {
+        var d = w.ok && w.data; if (!d) return res;
+        res.name = typeof d.name === 'string' ? d.name.slice(0, 100) : '';
+        res.invite = safeUrl(d.instant_invite);
+        res.members = (Array.isArray(d.members) ? d.members : []).slice(0, 99).map(function (m) {
+          return { n: String((m && m.username) || '').slice(0, 40), a: avatarUrl(m && m.avatar_url) };
+        });
+        return res;
+      });
+    }).then(function (res) {
+      if (res.state === 'ok') writeCache(k, res);
+      return res;
+    });
+  }
+
+  // Alter Weg: nur Discord (Widget + Einladung)
+  function discordOnly(id, url) {
+    if (!/^\d{17,20}$/.test(id)) return Promise.resolve({ state: 'off', status: 0 });
     return getJSON(API + '/guilds/' + id + '/widget.json').then(function (w) {
       if (!w.ok || !w.data) return { state: 'off', status: w.status }; // Widget aus, falsche ID oder kein Netz
       var d = w.data;
@@ -115,9 +156,6 @@
         }
         return res;
       });
-    }).then(function (res) {
-      if (res.state === 'ok') writeCache(k, res);
-      return res;
     });
   }
 
@@ -233,6 +271,7 @@
     row.setAttribute('aria-live', 'polite');
     if (r.total != null) row.appendChild(stat(r.total, 'Mitglieder auf Discord', false));
     if (r.online != null) row.appendChild(stat(r.online, 'gerade online', true));
+    if (r.voice) row.appendChild(stat(r.voice, 'im Sprachkanal', true));
     if (row.childNodes.length) el.appendChild(row);
 
     var list = r.members.filter(function (m) { return m.n; });
@@ -264,9 +303,10 @@
     var c = community || {};
     var id = String(c.discordServerId || '').replace(/\D/g, '');
     var href = safeUrl(c.discordUrl);
-    if (!/^\d{17,20}$/.test(id)) { renderPlain(el, href); return; }
+    var statsUrl = typeof c.statsUrl === 'string' && /^https:\/\//.test(c.statsUrl) ? c.statsUrl : '';
+    if (!/^\d{17,20}$/.test(id) && !statsUrl) { renderPlain(el, href); return; }
     renderSkeleton(el);
-    load(id, href).then(function (r) {
+    load(id, href, statsUrl).then(function (r) {
       if (my !== run.id || !el.isConnected) return; // inzwischen neue Seite
       if (r.state === 'ok') renderOk(el, r, href);
       else renderPlain(el, href);
