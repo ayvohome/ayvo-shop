@@ -137,6 +137,9 @@
     if (!me.loggedIn) { showLogin(); if (!me.setupDone) $('#loginErr').textContent = 'Der Team-Zugang ist noch nicht eingerichtet. Trage INITIAL_TEAM_PASSWORD in die Datei .env ein und starte den Server neu (siehe README).'; return; }
     csrf = me.csrf;
     if (me.mustChangePassword) { show('forcePw'); $('#fCur').focus(); return; }
+    // 8.8: vom Team-Login der Wartungsseite zurück in den Shop
+    const weiter = new URLSearchParams(location.search).get('weiter');
+    if (weiter && /^\/(?![\/\\])[\w\-\/.?=&]*$/.test(weiter)) { location.href = weiter; return; }
     show('shell'); window.AyvoTeamExtras?.boot?.(me); route();
   }
   $('#loginForm').addEventListener('submit', e => {

@@ -366,8 +366,16 @@
   let maintTimer = null;
   function maintenance(path) {
     const m = set().maintenance;
-    document.body.classList.toggle('is-maint', !!m);
     clearInterval(maintTimer); maintTimer = null;
+    // 8.8: angemeldetes Team sieht den Shop trotz Wartung (mit Hinweis-Leiste)
+    const bar = $('#teamMaintBar');
+    if (m && set().teamView) {
+      document.body.classList.remove('is-maint');
+      if (!bar) html(document.body, 'afterbegin', `<div class="tm-bar" id="teamMaintBar" role="status"><span><b>Wartungsmodus ist an.</b> Nur ihr als Team seht den Shop, Kunden sehen die Wartungsseite.</span><a href="/team/">Team-Panel</a></div>`);
+      return false;
+    }
+    if (bar) bar.remove();
+    document.body.classList.toggle('is-maint', !!m);
     if (!m || sessionStorage.getItem('ayvo.preview') === '1' || /^\/rechtliches\//.test(path)) return false;
     const until = /^\d{2}:\d{2}$/.test(m.until || '') ? m.until : '';
     S0.title(until ? `Wartungsarbeiten bis ${until} Uhr` : 'Wartungsarbeiten');
@@ -377,7 +385,7 @@
       <div class="mt9-txt"><h1 id="mt9h">Wartungs-<br>arbeiten${until ? `<br>bis ${esc(until)} Uhr` : ''}</h1>
         ${m.label ? `<p class="mt9-l">${esc(m.label)}</p>` : ''}${m.text ? `<p class="mt9-p">${esc(m.text)}</p>` : ''}
         <div class="mt9-b"><button type="button" class="mt9-btn" id="mt9Retry">Erneut prüfen</button>${/^https:\/\//.test(dc) ? `<a class="mt9-btn alt" href="${esc(dc)}" target="_blank" rel="noopener">Community auf Discord</a>` : ''}</div>
-        <p class="mt9-legal"><a href="/rechtliches/impressum" data-link>Impressum</a> · <a href="/rechtliches/datenschutz" data-link>Datenschutz</a></p></div>
+        <p class="mt9-legal"><a class="mt9-team" href="/team/?weiter=${encodeURIComponent(path === '/' ? '/' : path)}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Team-Login</a><span><a href="/rechtliches/impressum" data-link>Impressum</a> · <a href="/rechtliches/datenschutz" data-link>Datenschutz</a></span></p></div>
       <svg class="mt9-geist" viewBox="40 -60 930 980" aria-hidden="true" focusable="false"><path class="b" d="${GEIST}"/><rect class="e" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="e" x="530" y="350" width="91" height="224" rx="45.5"/>
         <path class="h" d="M250 270 A230 230 0 0 1 710 270 Z"/><rect class="h" x="440" y="20" width="80" height="190" rx="22"/><rect class="h" x="195" y="240" width="570" height="62" rx="31"/></svg>
     </section>`;

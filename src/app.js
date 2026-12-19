@@ -208,7 +208,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
     try {
       /* ---------- Öffentliche API ---------- */
       if (p === '/api/health') return json(res, 200, { ok: true, ayvo: true });
-      if (p === '/api/settings' && M === 'GET') return json(res, 200, publicSettings());
+      if (p === '/api/settings' && M === 'GET') { const ps = publicSettings(); if (ps.maintenance && auth.getSession(db, cookies(req).ayvo_team)) ps.teamView = true; return json(res, 200, ps); }
       if (p === '/api/categories' && M === 'GET') {
         const counts = {}; publishedProducts().forEach(x => { counts[x.categoryId] = (counts[x.categoryId] || 0) + 1; });
         return json(res, 200, db.data.categories.filter(c => c.published).sort((a, b) => a.sort - b.sort).map(c => ({ id: c.id, name: c.name, slug: c.slug, description: c.description, image: c.imageMediaId ? mediaUrl(c.imageMediaId) : null, count: counts[c.id] || 0 })));

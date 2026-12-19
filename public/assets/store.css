@@ -2861,3 +2861,11 @@ body.is-maint .nav,body.is-maint footer,body.is-maint #banner{display:none!impor
 @keyframes mt9Wobble{50%{transform:rotate(-2.5deg) translateY(-6px)}}
 @media (max-width:700px){.mt9 .mt9-txt+.mt9-geist{width:78vw;right:-12%;bottom:-8%}.mt9-legal{position:relative;z-index:2}}
 @media (prefers-reduced-motion:reduce){.mt9-geist{animation:none}}
+
+/* ---------- 8.8 Team-Login auf der Wartungsseite + Hinweis-Leiste fürs Team ---------- */
+.mt9-legal{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.mt9-team{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;background:#fff;color:#111;font-weight:800;text-decoration:none;border:1.5px solid #cfcfcf}
+.mt9-team:hover{border-color:#111}.mt9-team:focus-visible{outline:3px solid #5b9bff;outline-offset:3px}
+.mt9-team svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tm-bar{position:sticky;top:0;z-index:200;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;padding:10px 16px;background:#ffb347;color:#1a1206;font-size:14px;text-align:center}
+.tm-bar a{color:#1a1206;font-weight:800;text-decoration:underline}

@@ -545,6 +545,8 @@ test('V6.1: Events, Wartungsmodus, Firmendaten in Rechtstexten', async () => {
     assert.strictEqual(put.status, 200);
     s = (await t.call('GET', '/api/settings')).data;
     assert.ok(s.maintenance.enabled); assert.strictEqual(s.maintenance.until, '20:00'); assert.strictEqual(s.maintenance.label, 'Update');
+    assert.strictEqual(s.teamView, true);   // 8.8: Team sieht den Shop trotz Wartung
+    const anon = await (await fetch(`http://127.0.0.1:${t.server.address().port}/api/settings`)).json(); assert.ok(anon.maintenance && !anon.teamView);
     assert.strictEqual((await t.call('PUT', '/api/team/shop', { ...shop, maintenance: { enabled: true, until: '25:99' } })).status, 400);
     assert.match(s.legal.impressum, /Muster GmbH/); assert.doesNotMatch(s.legal.impressum, /Handelsregister/); assert.match(s.legal.impressum, /Bitte eintragen: Telefonnummer/);
     const p = t.db.data.products.find(x => x.slug === 'ayvo-wandhalterung');
