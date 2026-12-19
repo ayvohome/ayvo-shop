@@ -23,7 +23,7 @@ const PLACE = 'Bitte im Team-Panel eintragen';
 function defaultShop() {
   return {
     ordersOpen: false,
-    maintenance: { enabled: false, text: 'Wir bauen gerade um und sind gleich wieder da.' },
+    maintenance: { enabled: false, text: 'Wir bauen gerade um und sind gleich wieder da.', until: '', label: 'Update' },
     company: { firma: '', strasse: '', ort: '', telefon: '', email: '', register: '', ustid: '', verantwortlich: '', hoster: '' },
     closedText: 'Der Verkauf ist noch nicht freigeschaltet. Du kannst dich in die Warteliste eintragen – wir sagen dir Bescheid.',
     demoNotice: { enabled: false, text: 'Alle Bilder sind Demo-Darstellungen. Das echte Produkt kann anders aussehen.' },
@@ -222,7 +222,7 @@ function publicExtras(d) {
   const s = d.settings.shop;
   const pb = s.preorderBonus;
   return {
-    ordersOpen: !!s.ordersOpen, maintenance: s.maintenance && s.maintenance.enabled ? { enabled: true, text: s.maintenance.text } : null, closedText: s.closedText, demoNotice: s.demoNotice, announce: s.announce, cookieBanner: s.cookieBanner !== false,
+    ordersOpen: !!s.ordersOpen, maintenance: s.maintenance && s.maintenance.enabled ? { enabled: true, text: s.maintenance.text, until: s.maintenance.until || '', label: s.maintenance.label || '' } : null, closedText: s.closedText, demoNotice: s.demoNotice, announce: s.announce, cookieBanner: s.cookieBanner !== false,
     preorderBonus: pb && pb.enabled ? { percent: pb.percent, limit: pb.limit, label: pb.label, left: pb.limit ? Math.max(0, pb.limit - preorderUsed(d)) : null } : null,
     bundles: d.bundles.filter(b => b.active).map(b => ({ id: b.id, name: b.name, productIds: b.productIds, percent: b.percent, text: b.text || '' })),
     hasDiscounts: d.discounts.some(x => x.active), hasGiftcards: d.products.some(p => p.giftCard && p.status === 'published') || d.giftcards.some(g => g.active),
@@ -643,10 +643,11 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
         compat: V.arr(b.compat ?? old.compat, 60, 'Kompatibilität').map(x => ({ name: V.str(x.name, 60, { required: true, name: 'System' }), status: V.oneOf(x.status || 'unklar', ['ja', 'geplant', 'nein', 'unklar'], 'Status'), note: V.str(x.note, 200, { name: 'Hinweis' }) })),
         seo: { siteUrl: V.str((b.seo || old.seo).siteUrl, 200, { name: 'Website-Adresse' }).replace(/\/+$/, ''), description: V.str((b.seo || old.seo).description, 170, { name: 'Beschreibung' }) },
         privacyFaq: V.arr(b.privacyFaq ?? old.privacyFaq, 20, 'Datenschutz-FAQ').map(f => ({ q: V.str(f.q, 200, { required: true, name: 'Frage' }), a: V.str(f.a, 1500, { required: true, name: 'Antwort' }) })),
-        maintenance: { enabled: !!(b.maintenance || old.maintenance || {}).enabled, text: V.str((b.maintenance || old.maintenance || {}).text, 300, { name: 'Wartungs-Text' }) },
+        maintenance: { enabled: !!(b.maintenance || old.maintenance || {}).enabled, text: V.str((b.maintenance || old.maintenance || {}).text, 300, { name: 'Wartungs-Text' }), until: V.str((b.maintenance || old.maintenance || {}).until, 5, { name: 'Wartung bis' }), label: V.str((b.maintenance || old.maintenance || {}).label, 40, { name: 'Wartungs-Stichwort' }) },
         company: Object.fromEntries(Object.keys(require('./legal').COMPANY_FIELDS).map(k => [k, V.str((b.company || old.company || {})[k], 200, { name: require('./legal').COMPANY_FIELDS[k] })])),
       };
       if (clean.company.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean.company.email)) throw new V.BadRequest('Firmendaten: E-Mail sieht nicht richtig aus.');
+      if (clean.maintenance.until && !/^([01]\d|2[0-3]):[0-5]\d$/.test(clean.maintenance.until)) throw new V.BadRequest('Wartung bis: Uhrzeit bitte so: 20:00');
       if (clean.announce.link && !/^(\/|https:\/\/)/.test(clean.announce.link)) throw new V.BadRequest('Der Link der Aktionsleiste muss mit / oder https:// beginnen.');
       if (clean.seo.siteUrl && !/^https:\/\/[\w.-]+(:\d+)?$/.test(clean.seo.siteUrl)) throw new V.BadRequest('Website-Adresse bitte so: https://dein-shop.de');
       const changes = [];

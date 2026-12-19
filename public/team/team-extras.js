@@ -115,7 +115,9 @@
         <label class="switch xl"><input type="checkbox" id="sOpen" ${yes(s.ordersOpen)}><span aria-hidden="true"></span><b>${s.ordersOpen ? 'An' : 'Aus'}</b></label></section>
       <section class="panel maint-box ${(s.maintenance || {}).enabled ? 'on' : ''}" id="maintBox"><div class="pay-h"><div><h2>Wartungsmodus</h2><p class="muted small">An = Besucher sehen nur „Gleich wieder da“ (Impressum + Datenschutz bleiben erreichbar), niemand kann bestellen. Du selbst kannst den Shop trotzdem ansehen: <a href="/?vorschau=1" target="_blank" rel="noopener">Shop mit Vorschau öffnen ↗</a></p></div>
         <label class="switch"><input type="checkbox" id="sMaint" ${yes((s.maintenance || {}).enabled)}><span aria-hidden="true"></span><b>${(s.maintenance || {}).enabled ? 'An' : 'Aus'}</b></label></div>
-        <label class="fl" for="sMaintT">Text für Besucher</label><input class="in" id="sMaintT" maxlength="300" value="${esc((s.maintenance || {}).text || '')}"></section>
+        <div class="grid2"><div><label class="fl" for="sMaintU">Bis (Uhrzeit, optional)</label><input class="in" id="sMaintU" type="time" value="${esc((s.maintenance || {}).until || '')}"></div><div><label class="fl" for="sMaintL">Stichwort (klein unter der Überschrift)</label><input class="in" id="sMaintL" maxlength="40" value="${esc((s.maintenance || {}).label ?? 'Update')}"></div></div>
+        <label class="fl" for="sMaintT">Text für Besucher</label><input class="in" id="sMaintT" maxlength="300" value="${esc((s.maintenance || {}).text || '')}">
+        <p class="muted small">Überschrift wird automatisch: „Wartungsarbeiten bis 20:00 Uhr“ (ohne Uhrzeit nur „Wartungsarbeiten“). Die Seite prüft jede Minute von selbst, ob der Shop wieder offen ist.</p></section>
       <div class="grid2">
         <section class="panel"><h2>Text, solange gesperrt</h2><textarea class="in" id="sClosed" rows="3" maxlength="300">${esc(s.closedText)}</textarea></section>
         <section class="panel"><h2>Hinweis: Bilder sind Demos</h2><label class="fl"><input type="checkbox" id="sDemoOn" ${yes(s.demoNotice.enabled)}> Hinweis anzeigen (Startseite, Produkte, Fußzeile)</label><textarea class="in" id="sDemo" rows="2" maxlength="300">${esc(s.demoNotice.text)}</textarea></section>
@@ -149,7 +151,7 @@
     $('#sSave').onclick = e => busy(e.currentTarget, async () => {
       if ($('#sOpen').checked && !s.ordersOpen && !confirm('Bestellungen jetzt FREISCHALTEN? Ab dann können Kunden verbindlich bestellen.')) return;
       await api('/api/team/shop', { method: 'PUT', body: {
-        ordersOpen: $('#sOpen').checked, maintenance: { enabled: $('#sMaint').checked, text: $('#sMaintT').value }, closedText: $('#sClosed').value, demoNotice: { enabled: $('#sDemoOn').checked, text: $('#sDemo').value },
+        ordersOpen: $('#sOpen').checked, maintenance: { enabled: $('#sMaint').checked, text: $('#sMaintT').value, until: $('#sMaintU').value, label: $('#sMaintL').value }, closedText: $('#sClosed').value, demoNotice: { enabled: $('#sDemoOn').checked, text: $('#sDemo').value },
         announce: { enabled: $('#sAnnOn').checked, text: $('#sAnn').value, link: $('#sAnnL').value.trim() },
         preorderBonus: { enabled: $('#sPbOn').checked, percent: +$('#sPbP').value || 0, limit: +$('#sPbL').value || 0, label: $('#sPbT').value },
         lowStockAt: +$('#sLow').value || 0, cookieBanner: $('#sCookie').checked,

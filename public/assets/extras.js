@@ -362,13 +362,31 @@
   /* ---------------- Wartungsmodus (6.1) ---------------- */
   // Vorschau fürs Team: Shop-Adresse mit ?vorschau=1 öffnen (gilt bis der Tab zu ist). Bestellen sperrt der Server trotzdem.
   if (new URLSearchParams(location.search).get('vorschau') === '1') sessionStorage.setItem('ayvo.preview', '1');
+  const GEIST = 'M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z';
+  let maintTimer = null;
   function maintenance(path) {
     const m = set().maintenance;
     document.body.classList.toggle('is-maint', !!m);
+    clearInterval(maintTimer); maintTimer = null;
     if (!m || sessionStorage.getItem('ayvo.preview') === '1' || /^\/rechtliches\//.test(path)) return false;
-    S0.title('Gleich wieder da');
-    S0.app.innerHTML = `<div class="wrap maint"><svg class="maint-geist" viewBox="40 90 930 830" aria-hidden="true" focusable="false"><path class="g-b" d="M148 520 C113 297 277 103 478 103 C672 103 829 268 813 479 C811 510 795 543 816 561 C841 583 864 556 883 545 C922 523 961 554 951 598 C931 687 847 755 759 765 C722 769 710 776 686 809 C636 879 581 901 522 901 C398 901 396 772 284 811 C192 843 88 788 67 704 C49 633 79 563 148 520Z"/><rect class="g-e" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="g-e" x="530" y="350" width="91" height="224" rx="45.5"/></svg><h1 class="display">Gleich wieder da.</h1><p class="lead">${esc(m.text || 'Wir bauen gerade um.')}</p>
-      <p class="small muted">Rechtliches: <a href="/rechtliches/impressum" data-link>Impressum</a> · <a href="/rechtliches/datenschutz" data-link>Datenschutz</a></p></div>`;
+    const until = /^\d{2}:\d{2}$/.test(m.until || '') ? m.until : '';
+    S0.title(until ? `Wartungsarbeiten bis ${until} Uhr` : 'Wartungsarbeiten');
+    const dc = (set().community || {}).discordUrl || '';
+    S0.app.innerHTML = `<section class="mt9" aria-labelledby="mt9h">
+      <div class="mt9-top"><svg viewBox="40 90 930 830" aria-hidden="true" focusable="false"><path d="${GEIST}"/><rect class="e" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="e" x="530" y="350" width="91" height="224" rx="45.5"/></svg><b>Ayvo</b></div>
+      <div class="mt9-txt"><h1 id="mt9h">Wartungs-<br>arbeiten${until ? `<br>bis ${esc(until)} Uhr` : ''}</h1>
+        ${m.label ? `<p class="mt9-l">${esc(m.label)}</p>` : ''}${m.text ? `<p class="mt9-p">${esc(m.text)}</p>` : ''}
+        <div class="mt9-b"><button type="button" class="mt9-btn" id="mt9Retry">Erneut prüfen</button>${/^https:\/\//.test(dc) ? `<a class="mt9-btn alt" href="${esc(dc)}" target="_blank" rel="noopener">Community auf Discord</a>` : ''}</div>
+        <p class="mt9-legal"><a href="/rechtliches/impressum" data-link>Impressum</a> · <a href="/rechtliches/datenschutz" data-link>Datenschutz</a></p></div>
+      <svg class="mt9-geist" viewBox="40 -60 930 980" aria-hidden="true" focusable="false"><path class="b" d="${GEIST}"/><rect class="e" x="348" y="350" width="91" height="224" rx="45.5"/><rect class="e" x="530" y="350" width="91" height="224" rx="45.5"/>
+        <path class="h" d="M250 270 A230 230 0 0 1 710 270 Z"/><rect class="h" x="440" y="20" width="80" height="190" rx="22"/><rect class="h" x="195" y="240" width="570" height="62" rx="31"/></svg>
+    </section>`;
+    const check = async manual => {
+      try { const st = await api('/api/settings'); if (!st.maintenance) { location.reload(); return; } } catch { }
+      if (manual) toast('Noch in Wartung. Wir prüfen jede Minute von selbst.');
+    };
+    $('#mt9Retry').onclick = () => check(true);
+    maintTimer = setInterval(() => check(false), 60000);
     return true;
   }
 

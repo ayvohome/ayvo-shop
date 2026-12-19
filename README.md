@@ -1,4 +1,4 @@
-# AYVO Shop (Version 8.6)
+# AYVO Shop (Version 8.7)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein

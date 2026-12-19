@@ -541,10 +541,11 @@ test('V6.1: Events, Wartungsmodus, Firmendaten in Rechtstexten', async () => {
     // Firmendaten + Wartungsmodus
     await t.call('POST', '/api/team/legal-template', { key: 'impressum', force: true });
     const shop = (await t.call('GET', '/api/team/shop')).data;
-    const put = await t.call('PUT', '/api/team/shop', { ...shop, ordersOpen: true, maintenance: { enabled: true, text: 'Bald zurück' }, company: { firma: 'Muster GmbH', strasse: 'Weg 1', ort: '12345 Stadt', email: 'info@example.com' } });
+    const put = await t.call('PUT', '/api/team/shop', { ...shop, ordersOpen: true, maintenance: { enabled: true, text: 'Bald zurück', until: '20:00', label: 'Update' }, company: { firma: 'Muster GmbH', strasse: 'Weg 1', ort: '12345 Stadt', email: 'info@example.com' } });
     assert.strictEqual(put.status, 200);
     s = (await t.call('GET', '/api/settings')).data;
-    assert.ok(s.maintenance.enabled);
+    assert.ok(s.maintenance.enabled); assert.strictEqual(s.maintenance.until, '20:00'); assert.strictEqual(s.maintenance.label, 'Update');
+    assert.strictEqual((await t.call('PUT', '/api/team/shop', { ...shop, maintenance: { enabled: true, until: '25:99' } })).status, 400);
     assert.match(s.legal.impressum, /Muster GmbH/); assert.doesNotMatch(s.legal.impressum, /Handelsregister/); assert.match(s.legal.impressum, /Bitte eintragen: Telefonnummer/);
     const p = t.db.data.products.find(x => x.slug === 'ayvo-wandhalterung');
     const o = await t.call('POST', '/api/orders', { items: [{ productId: p.id, qty: 1, selection: Pricing.defaultSelection(p) }], customer: { firstName: 'A', lastName: 'B', email: 'a@example.com' }, billing: { street: 'S 1', zip: '12345', city: 'X', country: 'DE' }, shippingMethod: t.db.data.settings.shippingMethods[0].id, paymentMethod: 'anfrage', acceptTerms: true });
