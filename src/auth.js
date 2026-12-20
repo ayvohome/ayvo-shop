@@ -78,12 +78,12 @@ function createLimiter({ max, windowMs }) {
 }
 
 /* ---------- Erstes Team-Konto anlegen ---------- */
-function ensureInitialUser(db, initialPassword, log = console.log, initialHash = '') {
+function ensureInitialUser(db, initialPassword, log = console.log, initialHash = '', fixed = false) {
   if (db.data.users.length) return { created: false };
   // v8.1: Start-Passwort nur als Hash (z. B. aus team-start.json im Repo) – Klartext steht nirgends
   if (!initialPassword && /^scrypt\$\d+\$\d+\$\d+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/.test(String(initialHash || ''))) {
     db.tx(d => {
-      d.users.push({ id: crypto.randomUUID(), username: 'team', role: 'owner', passwordHash: String(initialHash), mustChangePassword: true, createdAt: new Date().toISOString(), passwordChangedAt: null });
+      d.users.push({ id: crypto.randomUUID(), username: 'team', role: 'owner', passwordHash: String(initialHash), mustChangePassword: !fixed, createdAt: new Date().toISOString(), passwordChangedAt: null });
       d.audit.push({ at: new Date().toISOString(), user: 'system', action: 'team.setup', detail: 'Initialer Team-Zugang aus Start-Hash angelegt' });
     });
     log('\n  ✓ Team-Zugang aus team-start.json angelegt. Beim ersten Login musst du das Passwort ändern.\n');

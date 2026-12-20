@@ -1,7 +1,8 @@
 'use strict';
 /* =====================================================================
    AYVO – verschlüsseltes Start-Passwort für das Team-Panel erzeugen
-   Aufruf:  node scripts/start-passwort.js "Mein-Start-Passwort-42"
+   Aufruf:  node scripts/start-passwort.js "Mein-Start-Passwort-42" [--fest]
+   --fest = Passwort gilt direkt, ohne Zwang zum Ändern beim ersten Login
    Schreibt team-start.json mit einem scrypt-Hash (kein Klartext).
    Die Datei darf ins Repository. Beim allerersten Server-Start (noch kein
    Team-Konto) legt der Server damit den Inhaber-Zugang an; beim ersten Login
@@ -19,5 +20,6 @@ const out = path.join(__dirname, '..', 'team-start.json');
 fs.writeFileSync(out, JSON.stringify({
   hinweis: 'Verschlüsseltes Start-Passwort (scrypt-Hash) für das Team-Panel. Gilt nur beim allerersten Start, danach muss es geändert werden.',
   passwordHash: hashPassword(pw),
+  festesPasswort: process.argv.includes('--fest'),
 }, null, 2) + '\n');
 console.log('  ✓ team-start.json geschrieben (nur Hash, kein Klartext).');

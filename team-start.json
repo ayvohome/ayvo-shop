@@ -1,4 +1,5 @@
 {
-  "hinweis": "Verschlüsseltes Start-Passwort (scrypt-Hash) für das Team-Panel. Gilt nur beim allerersten Start, danach muss es geändert werden.",
-  "passwordHash": "scrypt$16384$8$1$tOALv47ZQ+j24DTiB9SvqA==$hTviQVzVMXmJc+YbeBXUtULkV2mR1r2SxvPSOVvB2/IoBViCAFpM7lsBDm6Px8Kv1PR6jJWgWaYb4MMUp83pdw=="
+  "hinweis": "Verschlüsseltes Team-Passwort (scrypt-Hash, kein Klartext). festesPasswort = true: gilt direkt für den Inhaber-Zugang, ein neuer Hash setzt es beim Server-Start einmal.",
+  "passwordHash": "scrypt$16384$8$1$xBMQ1sWTn82AiTX1JIoTyw==$+N15YjTbyijwYmOvKpCM+SAV64df22o6TUYfkpbNhIHVI8nFqzcEQ8/Gu0OjYZUfLs5Qrsr36V2EDhVsW0DkSg==",
+  "festesPasswort": true
 }

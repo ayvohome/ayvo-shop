@@ -28,9 +28,10 @@ const DATA_DIR = path.resolve(__dirname, process.env.DATA_DIR || './data');
 const db = createDb(DATA_DIR);
 if (db.fresh) console.log('  ✓ Neue Datenbank angelegt mit Beispieldaten:', db.file);
 // v8.1: Start-Passwort verschlüsselt (nur scrypt-Hash) aus team-start.json – darf ins Repo
-let startHash = '';
-try { startHash = JSON.parse(fs.readFileSync(path.join(__dirname, 'team-start.json'), 'utf8')).passwordHash || ''; } catch { }
-const setup = ensureInitialUser(db, process.env.INITIAL_TEAM_PASSWORD, console.log, startHash);
+let startHash = '', startFixed = false;
+try { const ts = JSON.parse(fs.readFileSync(path.join(__dirname, 'team-start.json'), 'utf8')); startHash = ts.passwordHash || ''; startFixed = ts.festesPasswort === true; } catch { }
+// v8.9: festesPasswort = true -> das Passwort gilt direkt, kein Zwang zum Ändern beim ersten Login
+const setup = ensureInitialUser(db, process.env.INITIAL_TEAM_PASSWORD, console.log, startHash, startFixed);
 // v8.2: Ist schon ein Team-Konto da, setzt ein NEUER Hash in team-start.json das Inhaber-Passwort
 // EINMAL zurück (z. B. wenn niemand mehr reinkommt). Gleicher Hash = nichts passiert.
 // Danach muss beim ersten Login wieder ein eigenes Passwort gewählt werden.
@@ -39,10 +40,10 @@ if (/^scrypt\$/.test(startHash) && db.data.startHashApplied !== startHash) {
     if (!setup.created) {
       const owner = d.users.find(u => u.role === 'owner') || d.users[0];
       if (owner) {
-        owner.passwordHash = startHash; owner.mustChangePassword = true; owner.passwordChangedAt = null;
+        owner.passwordHash = startHash; owner.mustChangePassword = !startFixed; owner.passwordChangedAt = null;
         d.sessions = (d.sessions || []).filter(s => s.userId !== owner.id);
         d.audit.push({ at: new Date().toISOString(), user: 'system', action: 'team.reset', detail: 'Inhaber-Passwort aus team-start.json zurückgesetzt' });
-        console.log('  ✓ Inhaber-Passwort aus team-start.json zurückgesetzt. Beim Login bitte neu festlegen.');
+        console.log(startFixed ? '  ✓ Inhaber-Passwort aus team-start.json gesetzt.' : '  ✓ Inhaber-Passwort aus team-start.json zurückgesetzt. Beim Login bitte neu festlegen.');
       }
     }
     d.startHashApplied = startHash;
