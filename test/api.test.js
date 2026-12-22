@@ -491,6 +491,7 @@ test('V6: Kundenkonto, Status-Seite, Bewertung nur nach Versand, Retoure, Garant
     assert.strictEqual((await t.call('POST', '/api/reviews', rev)).status, 201);
     assert.strictEqual((await t.call('GET', '/api/reviews?product=' + pid)).data.length, 0);   // erst nach Freigabe
     assert.strictEqual((await t.call('POST', `/api/orders/${r.data.number}/return`, { t: r.data.viewToken, items: [{ index: 0, qty: 1 }], reason: 'Gefällt nicht' })).status, 201);
+    t.db.data.serials = ['AY-1234'];
     assert.strictEqual((await t.call('POST', '/api/warranty', { serial: 'AY-1234', name: 'Kim', email: 'k@example.com' })).status, 201);
     assert.strictEqual((await t.call('POST', '/api/warranty', { serial: 'AY-1234', name: 'Kim', email: 'k@example.com' })).status, 400);
     await t.call('POST', '/api/account/logout', {});

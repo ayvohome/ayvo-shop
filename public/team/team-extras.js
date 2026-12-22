@@ -269,10 +269,14 @@
 
   /* ---------------- Garantie ---------------- */
   async function pWarranty() {
-    const list = await api('/api/team/warranty');
+    const [list, sn] = await Promise.all([api('/api/team/warranty'), api('/api/team/warranty/serials')]);
     main.innerHTML = head('Garantie-Registrierungen', 'Seriennummern, die Kunden auf /garantie eintragen.') + `<div class="panel tw"><table class="t"><thead><tr><th>Seriennummer</th><th>Kunde</th><th>Bestellung</th><th>Kaufdatum</th><th>Status</th></tr></thead><tbody>
       ${list.map(w => `<tr><td class="mono"><b>${esc(w.serial)}</b><div class="small muted">${dt(w.at)}</div></td><td>${esc(w.name)}<div class="small"><a href="mailto:${esc(w.email)}">${esc(w.email)}</a></div></td><td>${esc(w.orderNumber || '–')}</td><td>${d10(w.bought)}</td>
-        <td><select class="in" data-w="${w.id}" aria-label="Status">${[['neu', 'Neu'], ['geprueft', 'Geprüft'], ['abgelehnt', 'Abgelehnt']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Noch keine Registrierungen.</td></tr>'}</tbody></table></div>`;
+        <td><select class="in" data-w="${w.id}" aria-label="Status">${[['neu', 'Neu'], ['geprueft', 'Geprüft'], ['abgelehnt', 'Abgelehnt']].map(([k, l]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Noch keine Registrierungen.</td></tr>'}</tbody></table></div>
+      <div class="panel"><h2>Gültige Seriennummern <span class="muted">(${sn.serials.length})</span></h2><p class="small muted">Nur diese Nummern können Kunden registrieren. Eine pro Zeile. Leer = Registrierung ist geschlossen.</p>
+        <label class="sr" for="snList">Gültige Seriennummern</label><textarea class="in" id="snList" rows="8" spellcheck="false" placeholder="AY-XXXX-XXXX">${esc(sn.serials.join('\n'))}</textarea>
+        <div class="u-553a64 row"><button class="btn primary" id="snSave">Speichern</button></div></div>`;
+    $('#snSave').onclick = e => busy(e.currentTarget, async () => { const r = await api('/api/team/warranty/serials', { method: 'PUT', body: { serials: $('#snList').value.split(/[\s,;]+/).filter(Boolean) } }); toast(`${r.serials.length} Seriennummern gespeichert.`); pWarranty(); });
     $$('[data-w]').forEach(s => s.onchange = async () => { try { await api('/api/team/warranty/' + s.dataset.w, { method: 'PUT', body: { status: s.value } }); toast('Gespeichert.'); } catch (e) { toast(e.message, true); } });
   }
 

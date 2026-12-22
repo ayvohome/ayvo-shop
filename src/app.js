@@ -39,14 +39,21 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   const globalLoginLimiter = auth.createLimiter({ max: 30, windowMs: 15 * 60e3 });
   const orderLimiter = auth.createLimiter({ max: 10, windowMs: 60 * 60e3 });
   const contactLimiter = auth.createLimiter({ max: 5, windowMs: 60 * 60e3 });
+  // 8.11: jeder Versuch zählt (auch ungültige und Honeypot), dazu eine Obergrenze für alle zusammen
+  const contactTries = auth.createLimiter({ max: 6, windowMs: 10 * 60e3 });
+  const contactAll = auth.createLimiter({ max: 100, windowMs: 60 * 60e3 });
   // 8.10: Falsche Rabatt-/Gutschein-Codes beim Bestellen zählen, Gesamt-Bremse gegen Überlastung
   const codeLimiter = auth.createLimiter({ max: 20, windowMs: 15 * 60e3 });
   const apiLimiter = auth.createLimiter({ max: 600, windowMs: 60e3 });
   const now = () => new Date().toISOString();
 
   /* ---------------- Helfer ---------------- */
+  // YouTube/Vimeo lassen sich unter COEP nicht einbetten -> gibt es so ein Produktvideo, bleibt COEP im Shop aus
+  const hasEmbed = () => db.data.products.some(p => p.status === 'published' && /(youtube\.com|youtu\.be|vimeo\.com)\//.test(p.video || ''));
   function headers(extra = {}) {
     return {
+      ...(hasEmbed() ? {} : { 'Cross-Origin-Embedder-Policy': 'credentialless' }),   // Bilder von außen (Discord-Avatare) laden weiter, nur ohne Cookies
+      'Cross-Origin-Resource-Policy': 'same-origin',
       ...(secureCookie ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Permissions-Policy': 'geolocation=(), payment=(), usb=(), camera=(self), microphone=(self)',
@@ -205,7 +212,8 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
       if (err) return notFound(res);
       const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
       const body = transform ? transform(buf.toString('utf8')) : buf;
-      res.writeHead(200, headers({ 'Content-Type': type, 'Cache-Control': cache }));
+      // Bilder, Schrift, CSS dürfen auch andere *.ayvo-home.eu-Seiten nutzen, Seiten und API nicht
+      res.writeHead(200, headers({ 'Content-Type': type, 'Cache-Control': cache, ...(type.startsWith('text/html') ? {} : { 'Cross-Origin-Resource-Policy': 'same-site' }) }));
       res.end(body);
     });
   }
@@ -333,12 +341,15 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         const s = await communityLive(); return s ? json(res, 200, s, { 'Cache-Control': 'public, max-age=60' }) : fail(res, 404, 'Gerade keine Daten.');
       }
       if (p === '/api/contact' && M === 'POST') {
-        if (contactLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.');
+        const tooMany = () => contactLimiter.blocked(ip(req)) || contactTries.blocked(ip(req)) || contactAll.blocked('all');
+        const stop = () => fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.', { 'Retry-After': '600' });
+        if (tooMany()) return stop();
         const b = await readJson(req);
-        if (b.website) return json(res, 200, { ok: true }); // Spam-Falle
+        if (tooMany()) return stop();
+        contactTries.hit(ip(req));
+        if (b.website) return fail(res, 400, 'Nachricht abgelehnt. Bitte lade die Seite neu und versuche es noch einmal.'); // Honeypot: das Feld sehen nur Bots
         const msg = { id: crypto.randomUUID(), at: now(), name: V.str(b.name, 100, { required: true, name: 'Name' }), email: V.email(b.email), message: V.str(b.message, 3000, { required: true, name: 'Nachricht' }), read: false };
-        if (contactLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.');
-        contactLimiter.hit(ip(req));
+        contactLimiter.hit(ip(req)); contactAll.hit('all');
         db.tx(d => { d.messages.unshift(msg); d.messages = d.messages.slice(0, 500); });
         notifier.fire(notifier.send('team_nachricht', { msg }));
         return json(res, 200, { ok: true });

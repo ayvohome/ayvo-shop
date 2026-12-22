@@ -53,7 +53,7 @@ function defaultShop() {
   };
 }
 function migrate(d) {
-  for (const k of ['discounts', 'bundles', 'giftcards', 'notify', 'reviews', 'returns', 'warranty', 'customers', 'customerSessions', 'events']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['discounts', 'bundles', 'giftcards', 'notify', 'reviews', 'returns', 'warranty', 'serials', 'customers', 'customerSessions', 'events']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.stats || typeof d.stats !== 'object') d.stats = { days: {} };
   d.settings = d.settings || {};
   // alter Vorschau-Text passt nicht mehr, sobald echt bezahlt wird
@@ -183,7 +183,7 @@ function activateOrderGiftcards(d, order) {
 /* ---------------- Shop-Daten zum Veröffentlichen (Netlify) ----------------
    Alles, was ALLE Besucher sehen sollen (Produkte, Texte, Rabattcodes, Zahlungs-Einstellungen …).
    NICHT dabei: Bestellungen, Kundendaten, Nachrichten, Protokoll, geheime Schlüssel. */
-const PRIVATE_KEYS = ['orders', 'messages', 'audit', 'sessions', 'customers', 'customerSessions', 'notify', 'returns', 'warranty', 'stats', 'paymentSecrets', 'mailSecrets', 'idempotency', 'startHashApplied'];
+const PRIVATE_KEYS = ['orders', 'messages', 'audit', 'sessions', 'customers', 'customerSessions', 'notify', 'returns', 'warranty', 'stats', 'paymentSecrets', 'mailSecrets', 'idempotency', 'startHashApplied', 'serials'];
 function exportData(d) {
   const out = {};
   for (const [k, v] of Object.entries(d)) if (!PRIVATE_KEYS.includes(k)) out[k] = JSON.parse(JSON.stringify(v));
@@ -272,7 +272,7 @@ function createExtras(opts) {
   // Immer frisch lesen: Der Schlüssel kann im Team-Panel auch nach dem Start eingetragen werden (8.10)
   const mollieNow = () => opts.mollie || null;
   const N = notifier || { fire() { }, orderMail: async () => 'aus', send: async () => 'aus' };
-  const lim = { check: auth.createLimiter({ max: 40, windowMs: 15 * 60e3 }), form: auth.createLimiter({ max: 8, windowMs: 60 * 60e3 }), login: auth.createLimiter({ max: 8, windowMs: 15 * 60e3 }), lookup: auth.createLimiter({ max: 10, windowMs: 15 * 60e3 }), account: auth.createLimiter({ max: 20, windowMs: 15 * 60e3 }), hit: auth.createLimiter({ max: 60, windowMs: 60e3 }) };
+  const lim = { check: auth.createLimiter({ max: 40, windowMs: 15 * 60e3 }), form: auth.createLimiter({ max: 8, windowMs: 60 * 60e3 }), login: auth.createLimiter({ max: 5, windowMs: 15 * 60e3 }), lookup: auth.createLimiter({ max: 10, windowMs: 15 * 60e3 }), account: auth.createLimiter({ max: 20, windowMs: 15 * 60e3 }), hit: auth.createLimiter({ max: 60, windowMs: 60e3 }) };
   const audit = (d, user, action, detail, ref = null) => { d.audit.push({ at: now(), user, action, detail, ref }); if (d.audit.length > 2000) d.audit.splice(0, d.audit.length - 2000); };
   const custCookie = (secure, token, maxAge) => `ayvo_kunde=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 
@@ -344,7 +344,7 @@ function createExtras(opts) {
     }
     if (p === '/api/notify' && M === 'POST') {
       if (lim.form.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Anfragen. Bitte später noch einmal.'), true;
-      const b = await readJson(req); if (b.website) return json(c.res, 200, { ok: true }), true;
+      const b = await readJson(req); if (b.website) { lim.form.hit(c.ip); return fail(c.res, 400, 'Anfrage abgelehnt. Bitte lade die Seite neu.'), true; }
       const prod = d.products.find(x => x.id === String(b.productId || '') && x.status === 'published');
       if (!prod) throw new V.BadRequest('Produkt nicht gefunden.');
       const email = V.email(b.email);
@@ -401,11 +401,14 @@ function createExtras(opts) {
     }
     if (p === '/api/warranty' && M === 'POST') {
       if (lim.form.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Anfragen. Bitte später noch einmal.'), true;
-      const b = await readJson(req); if (b.website) return json(c.res, 200, { ok: true }), true;
+      const b = await readJson(req); if (b.website) { lim.form.hit(c.ip); return fail(c.res, 400, 'Anfrage abgelehnt. Bitte lade die Seite neu.'), true; }
       const w = { id: crypto.randomUUID(), at: now(), serial: V.str(b.serial, 40, { required: true, name: 'Seriennummer' }).toUpperCase(), name: V.str(b.name, 100, { required: true, name: 'Name' }), email: V.email(b.email), orderNumber: V.str(b.orderNumber, 20, { name: 'Bestellnummer' }).toUpperCase(), bought: /^\d{4}-\d{2}-\d{2}$/.test(b.bought || '') ? b.bought : '', status: 'neu' };
       if (!/^[A-Z0-9-]{4,40}$/.test(w.serial)) throw new V.BadRequest('Die Seriennummer darf nur Buchstaben, Zahlen und Bindestriche enthalten.');
-      if (d.warranty.some(x => x.serial === w.serial)) throw new V.BadRequest('Diese Seriennummer ist schon registriert. Bei Fragen schreib uns über das Kontaktformular.');
-      lim.form.hit(c.ip);
+      if (lim.form.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Anfragen. Bitte später noch einmal.'), true;
+      lim.form.hit(c.ip);   // jeder Versuch zählt, damit niemand Nummern durchprobiert
+      // 8.11: Nur Seriennummern, die das Team eingetragen hat (Team-Panel -> Garantie). Gleiche Antwort für „unbekannt“ und „vergeben“.
+      if (!(d.serials || []).length) throw new V.BadRequest('Die Garantie-Registrierung ist noch nicht freigeschaltet. Bitte schreib uns über das Kontaktformular.');
+      if (!d.serials.includes(w.serial) || d.warranty.some(x => x.serial === w.serial)) throw new V.BadRequest('Diese Seriennummer ist unbekannt oder schon registriert. Bitte prüfe sie oder schreib uns über das Kontaktformular.');
       db.tx(dd => { dd.warranty.unshift(w); });
       return json(c.res, 201, { ok: true }), true;
     }
@@ -601,6 +604,14 @@ function createExtras(opts) {
       return handled;
     }
     if (p === '/returns' || (m = p.match(/^\/returns\/([\w-]+)$/))) return crud('returns', (b, old) => ({ status: V.oneOf(b.status || old.status, ['angemeldet', 'genehmigt', 'erhalten', 'erstattet', 'abgelehnt'], 'Status'), teamNote: V.str(b.teamNote ?? old.teamNote, 600, { name: 'Notiz' }) }), 'Retoure');
+    if (p === '/warranty/serials' && M === 'GET') return json(c.res, 200, { serials: d.serials }), true;
+    if (p === '/warranty/serials' && M === 'PUT') {
+      const b = await readJson(req);
+      const list = [...new Set(V.arr(b.serials, 20000, 'Seriennummern').map(x => V.str(x, 40, { name: 'Seriennummer' }).toUpperCase()).filter(Boolean))];
+      const bad = list.find(x => !/^[A-Z0-9-]{4,40}$/.test(x)); if (bad) throw new V.BadRequest(`Seriennummer „${bad}“: nur Buchstaben, Zahlen und Bindestriche (4–40 Zeichen).`);
+      db.tx(dd => { dd.serials = list; audit(dd, who, 'garantie.seriennummern', `${list.length} gültige Seriennummern gespeichert`); });
+      return json(c.res, 200, { serials: list }), true;
+    }
     if (p === '/warranty' || (m = p.match(/^\/warranty\/([\w-]+)$/))) return crud('warranty', (b, old) => ({ status: V.oneOf(b.status || old.status, ['neu', 'geprueft', 'abgelehnt'], 'Status') }), 'Garantie');
 
     if (p === '/stats' && M === 'GET') {

@@ -1,4 +1,4 @@
-# AYVO Shop (Version 8.10)
+# AYVO Shop (Version 8.11)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -7,6 +7,13 @@ geschütztes **Team-Panel unter `/team`**.
 > **Hinweis:** Preise und Angaben vor dem Start im Team-Panel prüfen.
 
 ---
+
+## 8.11 = Punkte aus dem Re-Scan (22.12.)
+- **Kontaktformular:** Jeder Versuch zählt (max. 6 in 10 Minuten, 5 Nachrichten pro Stunde und Besucher). Ein ausgefülltes Honeypot-Feld gibt 400 statt still „ok“.
+- **Garantie:** Es gelten nur Seriennummern, die im Team-Panel unter „Garantie“ eingetragen sind. Leere Liste = Registrierung geschlossen.
+- **Kundenkonto:** nach 5 Fehlversuchen in 15 Minuten 429, pro Besucher.
+- **Header:** CORP überall, COEP `credentialless`. Hat ein veröffentlichtes Produkt ein YouTube-/Vimeo-Video, bleibt COEP aus, weil Browser das Video sonst blockieren.
+- **TLS 1.3** wird nicht im Shop-Code, sondern im Webserver/Proxy davor eingestellt (nginx: `ssl_protocols TLSv1.2 TLSv1.3;`).
 
 ## 8.10 = Sicherheits-Update (22.12.)
 - **`/api/settings` gibt es nicht mehr** (404). Der Shop lädt `/api/shop/start` mit nur dem, was er zum Anzeigen braucht. Nicht mehr öffentlich in den Shop-Daten: EmailJS-Daten, Mail-Texte, Bankdaten, Discord-Server-ID, interne Adressen, Kontaktdaten. Impressum und Kontakt lädt der Shop erst auf der jeweiligen Seite (die müssen öffentlich sein).

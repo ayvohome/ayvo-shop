@@ -176,3 +176,55 @@ test('Doppelte Bestell-Schlüssel geben fremde Bestellungen nicht heraus, kaputt
     await t.call('POST', '/api/hit', { path: '/gibts/nicht' }); assert.deepStrictEqual(t.db.data.stats.days, {});
   } finally { t.close(); }
 });
+
+/* ---------- 8.11: Punkte aus dem Re-Scan ---------- */
+test('Kontakt: Limit für jeden Versuch, Honeypot wird auf dem Server geprüft', async () => {
+  const t = setup();
+  try {
+    const send = (x, ip) => t.call('POST', '/api/contact', { name: 'A', email: 'a@example.com', message: 'x', ...x }, { 'X-Forwarded-For': ip });
+    const hp = await send({ website: 'http://spam' }, '203.0.113.1'); assert.strictEqual(hp.status, 400); assert.strictEqual(t.db.data.messages.length, 0);
+    const r = []; for (let i = 0; i < 8; i++) r.push((await send({}, '203.0.113.2')).status);
+    assert.deepStrictEqual(r, [200, 200, 200, 200, 200, 429, 429, 429]);
+    const bots = []; for (let i = 0; i < 8; i++) bots.push((await send({ website: 'x' }, '203.0.113.3')).status);
+    assert.deepStrictEqual(bots.slice(6), [429, 429]);
+    assert.strictEqual((await send({}, '203.0.113.4')).status, 200);   // andere Besucher sind nicht betroffen
+  } finally { t.close(); }
+});
+
+test('Kundenkonto: 6. schneller Fehlversuch gibt 429, andere Besucher und das Team kommen weiter rein', async () => {
+  const t = setup();
+  try {
+    await t.call('POST', '/api/account/register', { email: 'k@example.com', name: 'K', password: 'langes-passwort' }, { 'X-Forwarded-For': '198.51.100.9' });
+    const login = (password, ip) => t.call('POST', '/api/account/login', { email: 'k@example.com', password }, { 'X-Forwarded-For': ip });
+    const r = (await Promise.all(Array.from({ length: 6 }, () => login('falsch', '203.0.113.7')))).map(x => x.status);
+    assert.strictEqual(r.filter(x => x === 401).length, 5); assert.strictEqual(r.filter(x => x === 429).length, 1);
+    assert.strictEqual((await login('langes-passwort', '198.51.100.9')).status, 200);
+    assert.strictEqual((await t.call('POST', '/api/team/login', { password: 'AYVO123' }, { 'X-Forwarded-For': '203.0.113.7' })).status, 200);
+  } finally { t.close(); }
+});
+
+test('Garantie: nur eingetragene Seriennummern, jede nur einmal', async () => {
+  const t = setup();
+  try {
+    const reg = serial => t.call('POST', '/api/warranty', { serial, name: 'A', email: 'a@example.com' });
+    assert.strictEqual((await reg('FAKE-1234-ABCD')).status, 400);   // Liste leer = geschlossen
+    const h = t.team();
+    assert.strictEqual((await t.call('PUT', '/api/team/warranty/serials', { serials: ['ay-0001-abcd', 'AY-0001-ABCD', 'AY-0002-ABCD'] }, h)).data.serials.length, 2);
+    assert.strictEqual((await t.call('GET', '/api/team/warranty/serials')).status, 401);
+    const fake = await reg('FAKE-1234-ABCD'); assert.strictEqual(fake.status, 400);
+    assert.strictEqual((await reg('ay-0001-abcd')).status, 201);
+    const again = await reg('AY-0001-ABCD'); assert.strictEqual(again.status, 400); assert.strictEqual(again.data.error, fake.data.error);
+  } finally { t.close(); }
+});
+
+test('COEP + CORP sind gesetzt, eingebettete Produktvideos bleiben möglich', async () => {
+  const t = setup();
+  try {
+    const get = async p => (await fetch(`http://127.0.0.1:${t.port}${p}`)).headers;
+    let h = await get('/'); assert.strictEqual(h.get('cross-origin-embedder-policy'), 'credentialless'); assert.strictEqual(h.get('cross-origin-resource-policy'), 'same-origin');
+    assert.strictEqual((await get('/api/shop/start')).get('cross-origin-resource-policy'), 'same-origin');
+    assert.strictEqual((await get('/assets/logo.svg')).get('cross-origin-resource-policy'), 'same-site');
+    t.db.data.products.find(p => p.status === 'published').video = 'https://youtu.be/abcdefg';
+    assert.strictEqual((await get('/')).get('cross-origin-embedder-policy'), null);
+  } finally { t.close(); }
+});
