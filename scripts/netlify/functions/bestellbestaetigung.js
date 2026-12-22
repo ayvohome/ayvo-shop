@@ -41,7 +41,6 @@ function cleanOrder(o) {
   }));
   if (!items.length) throw new Error('Keine Artikel');
   const d = o.delivery || {};
-  const b = o.bank;
   return {
     number: o.number, type: o.type === 'bestellung' ? 'bestellung' : 'anfrage',
     customer: { firstName: str(o.customer.firstName, 80) || 'du', email },
@@ -49,7 +48,8 @@ function cleanOrder(o) {
     items, shipping: num(o.shipping), total: num(o.total),
     delivery: DATE_RE.test(d.from) && DATE_RE.test(d.to) ? { from: d.from, to: d.to } : null,
     gift: o.gift && o.gift.wrap ? { wrap: true, message: str(o.gift.message, 300) } : null,
-    bank: o.type === 'bestellung' && b ? { accountHolder: str(b.accountHolder, 120), iban: str(b.iban, 40), bic: str(b.bic, 20) } : null,
+    // Bankdaten NIE vom Browser übernehmen: sonst könnte jemand Ayvo-Mails mit seiner eigenen IBAN verschicken
+    bank: null,
   };
 }
 
@@ -61,7 +61,8 @@ exports.handler = async (event) => {
   // Nur Aufrufe von der eigenen Seite annehmen
   const origin = event.headers.origin || event.headers.Origin || '';
   const host = event.headers.host || '';
-  if (!origin || new URL(origin).host !== host) return res(403, { error: 'Nicht erlaubt' });
+  let from = ''; try { from = new URL(origin).host; } catch { }
+  if (!from || from !== host) return res(403, { error: 'Nicht erlaubt' });
   if (!active) return res(200, { mail: 'aus' });
   const ip = event.headers['x-nf-client-connection-ip'] || event.headers['x-forwarded-for'] || 'x';
   if (tooMany(ip)) return res(429, { error: 'Zu viele E-Mails. Bitte später erneut versuchen.' });

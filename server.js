@@ -66,7 +66,13 @@ if (mailer) console.log('  ✓ Bestellbestätigung per E-Mail ist an (Resend).')
 const mollieEnv = process.env.MOLLIE_API_KEY ? createMollie(process.env.MOLLIE_API_KEY) : null;
 const mailEnv = { RESEND_API_KEY: process.env.RESEND_API_KEY, MAIL_FROM: process.env.MAIL_FROM, MAIL_REPLY_TO: process.env.MAIL_REPLY_TO, MAIL_TEAM: process.env.MAIL_TEAM, EMAILJS_PRIVATE_KEY: process.env.EMAILJS_PRIVATE_KEY };
 const app = createApp({ db, baseUrl: BASE_URL, mailer, mollie: mollieEnv || undefined, mailEnv });
-const server = http.createServer((req, res) => app.handle(req, res));
+const server = http.createServer((req, res) => {
+  // Sicherheitsnetz: ein Fehler bei EINER Anfrage darf nie den ganzen Shop beenden
+  Promise.resolve(app.handle(req, res)).catch(e => { console.log('Fehler:', e && e.message); try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Fehler'); } catch { } });
+});
+// Hängende Verbindungen kappen (Schutz gegen absichtlich langsame Anfragen)
+server.headersTimeout = 15e3;
+server.requestTimeout = 120e3;
 server.on('error', e => {
   if (e.code === 'EADDRINUSE') console.log(`\n  ⚠  Port ${PORT} ist schon belegt. Läuft der Shop vielleicht schon in einem anderen Fenster?\n     Dann einfach http://localhost:${PORT} öffnen. Sonst in .env einen anderen PORT eintragen.\n`);
   else console.log('\n  ⚠  Server-Fehler:', e.message);

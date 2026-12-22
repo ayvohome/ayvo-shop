@@ -2,6 +2,15 @@
   "hinweis": "Vorlagen für Update-Texte. Wird NICHT automatisch gepostet – ein Mensch kopiert den Text, prüft ihn und veröffentlicht ihn selbst.",
   "updates": [
     {
+      "version": "8.10.0",
+      "datum": "2026-12-22",
+      "titel": "Noch sicherer",
+      "punkte": [
+        "Wir haben den Shop gründlich auf Sicherheit geprüft und verbessert",
+        "Deine Daten und Zahlungen sind jetzt noch besser geschützt"
+      ]
+    },
+    {
       "version": "8.5.0",
       "datum": "2026-12-18",
       "titel": "Wir halten dich auf dem Laufenden",

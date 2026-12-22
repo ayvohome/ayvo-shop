@@ -228,13 +228,13 @@ test('Startseiten-Bild: austauschen, Alternativtext Pflicht, Löschen setzt auf 
     assert.strictEqual(bad.status, 400);
     const ok = await t.call('PUT', '/api/team/home', { ...home, hero: { ...home.hero, mediaId: up.data.id, alt: 'Display im Flur', title1: 'Neu.' } });
     assert.strictEqual(ok.status, 200);
-    const pub = (await t.call('GET', '/api/settings')).data.home;
+    const pub = (await t.call('GET', '/api/shop/start')).data.home;
     assert.strictEqual(pub.hero.image, up.data.url);
     assert.strictEqual(pub.hero.title1, 'Neu.');
     const del = await t.call('DELETE', `/api/team/media/${up.data.id}`);
     assert.strictEqual(del.status, 409);   // wird auf der Startseite benutzt
     await t.call('DELETE', `/api/team/media/${up.data.id}?force=1`);
-    assert.strictEqual((await t.call('GET', '/api/settings')).data.home.hero.image, null);
+    assert.strictEqual((await t.call('GET', '/api/shop/start')).data.home.hero.image, null);
   } finally { t.close(); }
 });
 
@@ -257,7 +257,7 @@ test('Zahlung: IBAN geprüft, Geheimschlüssel nie im Klartext, Vorkasse-Bestell
     // leer lassen = Secret bleibt
     await t.call('PUT', '/api/team/payment', { ...ok.data.config });
     assert.ok(t.db.data.paymentSecrets.stripe.secretKey === secret);
-    const pub = (await t.call('GET', '/api/settings')).data;
+    const pub = (await t.call('GET', '/api/shop/start')).data;
     assert.ok(!JSON.stringify(pub).includes(secret));
     assert.deepStrictEqual(pub.paymentMethods.map(m => m.id), ['anfrage', 'vorkasse']);   // Stripe ist nicht angebunden -> nicht angeboten
     const stripeOrder = await t.call('POST', '/api/orders', { idempotencyKey: 'pay-1', acceptTerms: true, shippingMethod: 'standard', paymentMethod: 'stripe',
@@ -331,15 +331,17 @@ test('EmailJS: IDs werden geprüft, Browser meldet den Versand nur mit Token', a
   const t = setup();
   try {
     t.db.data.settings.emailjs = { serviceId: 'service_a', templateId: 'template_b', publicKey: 'pk-c' };
-    const s = await t.call('GET', '/api/settings');
-    assert.deepStrictEqual(s.data.emailjs, { serviceId: 'service_a', templateId: 'template_b', publicKey: 'pk-c' });
+    assert.ok(!JSON.stringify((await t.call('GET', '/api/shop/start')).data).includes('service_a'), 'EmailJS-Daten sind nicht öffentlich');
     const p = t.db.data.products.find(x => x.slug === 'ayvo-display');
     const r = await t.call('POST', '/api/orders', { idempotencyKey: 'ej-1', acceptTerms: true, shippingMethod: 'standard', customer: { firstName: 'A', lastName: 'B', email: 'a@b.de' }, billing: { street: 'S 1', zip: '12345', city: 'X' }, items: [{ productId: p.id, selection: Pricing.defaultSelection(p), qty: 1 }] });
+    const view = async () => (await t.call('GET', `/api/orders/${r.data.number}?t=${r.data.viewToken}`)).data.confirm;
+    assert.deepStrictEqual((await view()).emailjs, { serviceId: 'service_a', templateId: 'template_b', publicKey: 'pk-c' });   // nur zur eigenen Bestellung
     assert.strictEqual((await t.call('POST', `/api/orders/${r.data.number}/mail`, { t: 'falsch', state: 'gesendet' })).status, 404);
     assert.strictEqual((await t.call('POST', `/api/orders/${r.data.number}/mail`, { t: r.data.viewToken, state: 'gesendet' })).status, 200);
     assert.strictEqual(t.db.data.orders[0].mail, 'gesendet');
     await t.call('POST', `/api/orders/${r.data.number}/mail`, { t: r.data.viewToken, state: 'fehler' });
     assert.strictEqual(t.db.data.orders[0].mail, 'gesendet'); // nur einmal setzbar
+    assert.strictEqual(await view(), null);   // schon verschickt -> keine Daten mehr
   } finally { t.close(); }
 });
 
@@ -358,14 +360,14 @@ test('V6: Bestell-Schalter – solange aus, kann niemand bestellen', async () =>
   try {
     const r = await t.call('POST', '/api/orders', baseOrder(t));
     assert.strictEqual(r.status, 403);
-    assert.strictEqual((await t.call('GET', '/api/settings')).data.ordersOpen, false);
+    assert.strictEqual((await t.call('GET', '/api/shop/start')).data.ordersOpen, false);
     await loggedIn(t);
     const shop = (await t.call('GET', '/api/team/shop')).data;
     assert.strictEqual((await t.call('PUT', '/api/team/shop', { ...shop, ordersOpen: true })).status, 200);
     t.clearAuth();
     assert.strictEqual((await t.call('POST', '/api/orders', baseOrder(t))).status, 201);
     // nur Versand – keine Abholung
-    assert.ok(!(await t.call('GET', '/api/settings')).data.shippingMethods.some(m => /abhol/i.test(m.label)));
+    assert.ok(!(await t.call('GET', '/api/shop/start')).data.shippingMethods.some(m => /abhol/i.test(m.label)));
   } finally { t.close(); }
 });
 
@@ -456,7 +458,7 @@ test('V6: Mollie – Zahlung mit Server-Summe, Status nur von Mollie, Key nie im
     assert.strictEqual((await t.call('PUT', '/api/team/payment', { ...cfg, mollie: { enabled: true, mode: 'api' }, secrets: { mollie: { apiKey: 'falsch' } } })).status, 400);
     assert.strictEqual((await t.call('PUT', '/api/team/payment', { ...cfg, mollie: { enabled: true, mode: 'api' } })).status, 200);
     t.clearAuth();
-    assert.ok((await t.call('GET', '/api/settings')).data.paymentMethods.some(m => m.id === 'mollie'));
+    assert.ok((await t.call('GET', '/api/shop/start')).data.paymentMethods.some(m => m.id === 'mollie'));
     const r = await t.call('POST', '/api/orders', baseOrder(t, { paymentMethod: 'mollie', items: [{ ...baseOrder(t).items[0], price: 1 }] }));
     assert.strictEqual(r.status, 201);
     assert.strictEqual(r.data.checkoutUrl, 'https://www.mollie.com/checkout/test');
@@ -533,22 +535,23 @@ test('V6.1: Events, Wartungsmodus, Firmendaten in Rechtstexten', async () => {
     assert.strictEqual((await t.call('POST', '/api/team/events', { kind: 'blackweek', title: 'Black Week', startsAt: end, endsAt: start })).status, 400);
     const ev = await t.call('POST', '/api/team/events', { kind: 'blackweek', title: 'Black Week', text: '−20 % auf alles', startsAt: start, endsAt: end, code: 'black20', link: '/store' });
     assert.strictEqual(ev.status, 201);
-    let s = (await t.call('GET', '/api/settings')).data;
+    let s = (await t.call('GET', '/api/shop/start')).data;
     assert.strictEqual(s.events.length, 1); assert.strictEqual(s.events[0].running, false); assert.strictEqual(s.events[0].code, 'BLACK20');
     // Abgelaufene Events verschwinden
     t.db.data.events[0].endsAt = new Date(Date.now() - 1000).toISOString();
-    assert.strictEqual((await t.call('GET', '/api/settings')).data.events.length, 0);
+    assert.strictEqual((await t.call('GET', '/api/shop/start')).data.events.length, 0);
     // Firmendaten + Wartungsmodus
     await t.call('POST', '/api/team/legal-template', { key: 'impressum', force: true });
     const shop = (await t.call('GET', '/api/team/shop')).data;
     const put = await t.call('PUT', '/api/team/shop', { ...shop, ordersOpen: true, maintenance: { enabled: true, text: 'Bald zurück', until: '20:00', label: 'Update' }, company: { firma: 'Muster GmbH', strasse: 'Weg 1', ort: '12345 Stadt', email: 'info@example.com' } });
     assert.strictEqual(put.status, 200);
-    s = (await t.call('GET', '/api/settings')).data;
+    s = (await t.call('GET', '/api/shop/start')).data;
     assert.ok(s.maintenance.enabled); assert.strictEqual(s.maintenance.until, '20:00'); assert.strictEqual(s.maintenance.label, 'Update');
     assert.strictEqual(s.teamView, true);   // 8.8: Team sieht den Shop trotz Wartung
-    const anon = await (await fetch(`http://127.0.0.1:${t.server.address().port}/api/settings`)).json(); assert.ok(anon.maintenance && !anon.teamView);
+    const anon = await (await fetch(`http://127.0.0.1:${t.server.address().port}/api/shop/start`)).json(); assert.ok(anon.maintenance && !anon.teamView);
     assert.strictEqual((await t.call('PUT', '/api/team/shop', { ...shop, maintenance: { enabled: true, until: '25:99' } })).status, 400);
-    assert.match(s.legal.impressum, /Muster GmbH/); assert.doesNotMatch(s.legal.impressum, /Handelsregister/); assert.match(s.legal.impressum, /Bitte eintragen: Telefonnummer/);
+    const imp = (await t.call('GET', '/api/shop/impressum')).data.text;
+    assert.match(imp, /Muster GmbH/); assert.doesNotMatch(imp, /Handelsregister/); assert.match(imp, /Bitte eintragen: Telefonnummer/);
     const p = t.db.data.products.find(x => x.slug === 'ayvo-wandhalterung');
     const o = await t.call('POST', '/api/orders', { items: [{ productId: p.id, qty: 1, selection: Pricing.defaultSelection(p) }], customer: { firstName: 'A', lastName: 'B', email: 'a@example.com' }, billing: { street: 'S 1', zip: '12345', city: 'X', country: 'DE' }, shippingMethod: t.db.data.settings.shippingMethods[0].id, paymentMethod: 'anfrage', acceptTerms: true });
     assert.strictEqual(o.status, 503);

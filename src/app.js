@@ -34,20 +34,26 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   Pay.setMollieApi(mollieOn());
   // Version 8.5: automatische Status-E-Mails (Resend aus .env oder EmailJS vom Server)
   const notifier = Notify.createNotifier({ db, env: mailEnv || {}, baseUrl, log });
-  const extras = Extras.createExtras({ db, baseUrl, log, notifier, get mollie() { return mollieProvider(); } });
+  const extras = Extras.createExtras({ db, baseUrl, log, notifier, mollieClient: mollie === 'client', get mollie() { return mollieProvider(); } });
   const loginLimiter = auth.createLimiter({ max: 5, windowMs: 15 * 60e3 });
   const globalLoginLimiter = auth.createLimiter({ max: 30, windowMs: 15 * 60e3 });
   const orderLimiter = auth.createLimiter({ max: 10, windowMs: 60 * 60e3 });
   const contactLimiter = auth.createLimiter({ max: 5, windowMs: 60 * 60e3 });
+  // 8.10: Falsche Rabatt-/Gutschein-Codes beim Bestellen zählen, Gesamt-Bremse gegen Überlastung
+  const codeLimiter = auth.createLimiter({ max: 20, windowMs: 15 * 60e3 });
+  const apiLimiter = auth.createLimiter({ max: 600, windowMs: 60e3 });
   const now = () => new Date().toISOString();
 
   /* ---------------- Helfer ---------------- */
   function headers(extra = {}) {
     return {
+      ...(secureCookie ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Permissions-Policy': 'geolocation=(), payment=(), usb=(), camera=(self), microphone=(self)',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.emailjs.com https://discord.com https://api.ayvo-home.eu; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.mollie.com",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.emailjs.com https://discord.com https://api.ayvo-home.eu; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://www.mollie.com",
       ...extra,
     };
   }
@@ -66,13 +72,20 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   }
   async function readJson(req, limit) {
     if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new V.BadRequest('JSON erwartet.', 415);
-    const buf = await readBody(req, limit);
-    try { return buf.length ? JSON.parse(buf.toString('utf8')) : {}; } catch { throw new V.BadRequest('Ungültiges JSON.'); }
+    // Öffentliche Formulare brauchen nur wenig Platz, große Daten darf nur das Team schicken
+    const buf = await readBody(req, limit || (/^\/api\/team\/(?!login)/.test(req.url) ? 1e6 : 100e3));
+    let data; try { data = buf.length ? JSON.parse(buf.toString('utf8')) : {}; } catch { throw new V.BadRequest('Ungültiges JSON.'); }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new V.BadRequest('Ungültiges JSON.');
+    return data;
   }
-  const cookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
-  const ip = req => req.socket.remoteAddress || 'unknown';
+  const decode = s => { try { return decodeURIComponent(s); } catch { return ''; } };
+  const tokenOk = (o, t) => { const a = Buffer.from(String(t || '')), b = Buffer.from(String((o && o.viewToken) || '')); return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
+  const cookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => [k, decode(v.join('='))]));
+  const ip = req => auth.clientIp(req);
   const audit = (d, user, action, detail, ref = null) => { d.audit.push({ at: now(), user, action, detail, ref }); if (d.audit.length > 2000) d.audit.splice(0, d.audit.length - 2000); };
-  const sessionCookie = (token, maxAge) => `ayvo_team=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secureCookie ? '; Secure' : ''}`;
+  // Secure auch dann, wenn BASE_URL fehlt, der Proxy aber https meldet
+  const isHttps = req => secureCookie || /^https\b/i.test(String(req.headers['x-forwarded-proto'] || ''));
+  const sessionCookie = (token, maxAge, secure) => `ayvo_team=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 
   /* ---------------- Öffentliche Darstellung ---------------- */
   const mediaUrl = id => { const m = db.data.media.find(x => x.id === id); return m ? `/uploads/${m.file}` : null; };
@@ -93,25 +106,70 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   // Version 8.6: Community-Zahlen von der Ayvo-API (zählt der Ayvo-Bot direkt im Discord)
   const STATS_DEFAULT = 'https://api.ayvo-home.eu/v1/public/stats';
   const statsUrl = () => { const u = ((db.data.settings.community || {}).statsUrl); return u === '' ? '' : (u || STATS_DEFAULT); };
-  let statsCache = { at: 0, url: '', data: null };
-  async function communityStats() {
-    const url = statsUrl(); if (!url) return null;
-    if (statsCache.url === url && statsCache.data && Date.now() - statsCache.at < 60e3) return statsCache.data;
-    const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
-    if (!r.ok) throw new Error('Statistik ' + r.status);
-    const j = await r.json();
-    const n = v => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
-    const data = { members: n(j.members), online: n(j.online), voice: n(j.voice), updatedAt: typeof j.updatedAt === 'string' ? j.updatedAt.slice(0, 40) : null };
+  // Nur echte Internet-Adressen, keine Weiterleitungen: der Server darf nicht als Sprungbrett ins interne Netz dienen
+  const urlOk = u => { try { const x = new URL(u); return x.protocol === 'https:' && /\.[a-z]{2,}$/i.test(x.hostname) && !/\.(local|internal|localhost|lan|home)$/i.test(x.hostname); } catch { return false; } };
+  async function getJson(url) {
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error('Antwort ' + r.status);
+    return r.json();
+  }
+  const count = v => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+  // Ergebnis 60 s merken; viele Besucher gleichzeitig = trotzdem nur EINE Abfrage
+  function cached(ms, load) {
+    let c = { key: null, at: 0, job: null };
+    return key => { if (c.key !== key || Date.now() - c.at > ms) c = { key, at: Date.now(), job: load(key) }; return c.job; };
+  }
+  const loadStats = cached(60e3, async url => {
+    if (!urlOk(url)) throw new Error('Statistik-Adresse nicht erlaubt');
+    const j = await getJson(url);
+    const data = { members: count(j.members), online: count(j.online), voice: count(j.voice), updatedAt: typeof j.updatedAt === 'string' ? j.updatedAt.slice(0, 40) : null };
     if (data.members == null && data.online == null) throw new Error('Statistik ohne Zahlen');
-    statsCache = { at: Date.now(), url, data };
     return data;
+  });
+  async function communityStats() { const url = statsUrl(); return url ? loadStats(url) : null; }
+  /* 8.10: Servername + Avatare holt der Server bei Discord. Die Server-ID steht damit nicht mehr in den Shop-Daten. */
+  const loadWidget = cached(60e3, async id => {
+    const w = await getJson(`https://discord.com/api/guilds/${id}/widget.json`);
+    const https = u => (/^https:\/\/cdn\.discordapp\.com\//.test(String(u || '')) ? String(u).slice(0, 300) : '');
+    return { name: typeof w.name === 'string' ? w.name.slice(0, 100) : '', online: count(w.presence_count), members: (Array.isArray(w.members) ? w.members : []).slice(0, 99).map(m => ({ n: String((m && m.username) || '').slice(0, 40), a: https(m && m.avatar_url) })) };
+  });
+  const loadInvite = cached(60e3, async code => {
+    const x = await getJson(`https://discord.com/api/v10/invites/${encodeURIComponent(code)}?with_counts=true`);
+    return { guild: String((x.guild && x.guild.id) || ''), total: count(x.approximate_member_count), online: count(x.approximate_presence_count) };
+  });
+  async function communityLive() {
+    const c = db.data.settings.community || {}; const quiet = p => p.catch(() => null);
+    const id = /^\d{17,20}$/.test(c.discordServerId || '') ? c.discordServerId : '';
+    const code = (String(c.discordUrl || '').match(/(?:discord\.gg|discord\.com\/invite)\/([A-Za-z0-9-]{2,64})/i) || [])[1];
+    const [s, w] = await Promise.all([quiet(communityStats()), id ? quiet(loadWidget(id)) : null]);
+    if (!s && !w) return null;
+    let total = s ? s.members : null, online = s ? s.online : w.online;
+    if (!s && code) { const iv = await quiet(loadInvite(code)); if (iv && (!iv.guild || iv.guild === id)) { total = iv.total; if (online == null) online = iv.online; } }
+    return { name: w ? w.name : '', total, online, voice: s ? s.voice : null, members: w ? w.members : [] };
   }
   const emailjsCfg = () => { const e = db.data.settings.emailjs || {}; return e.serviceId && e.templateId && e.publicKey ? { serviceId: e.serviceId, templateId: e.templateId, publicKey: e.publicKey } : null; };
   const deliveryCfg = () => ({ minDays: 3, maxDays: 7, note: '', ...(db.data.settings.delivery || {}) });
-  function publicSettings() {
-    const s = db.data.settings;
+  /* 8.10: Nur was die Shop-Seite zum Anzeigen braucht. NICHT dabei: EmailJS-Daten, Mail-Texte, Bankdaten,
+     Discord-Server-ID, interne Adressen, Kontaktdaten. Neues Feld hier = für JEDEN sichtbar, also vorher überlegen. */
+  function shopStart() {
+    const s = db.data.settings; const c = s.community || {};
     Pay.setMollieApi(mollieOn());
-    return { previewBanner: s.previewBanner, currency: s.currency, vatRate: s.vatRate, pricesIncludeVat: s.pricesIncludeVat, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment), contact: s.contact, legal: Object.fromEntries(Object.entries(s.legal || {}).map(([k, t]) => [k, Legal.fillLegal(t, (s.shop || {}).company, ((s.shop || {}).seo || {}).siteUrl || baseUrl)])), home: publicHome(), launch: s.launch || { date: null, label: '' }, delivery: deliveryCfg(), mailOn: !!mailer, emailjs: emailjsCfg(), community: { discordUrl: (s.community || {}).discordUrl || '', discordServerId: (s.community || {}).discordServerId || '', statsUrl: statsUrl(), reviews: ((s.community || {}).reviews || []) }, ...extras.publicExtras() };
+    return {
+      previewBanner: s.previewBanner, vatRate: s.vatRate, shippingMethods: s.shippingMethods, paymentMethods: Pay.publicMethods(db.data.payment),
+      home: publicHome(), launch: s.launch || { date: null, label: '' }, delivery: deliveryCfg(),
+      community: { discordUrl: c.discordUrl || '', live: !!(statsUrl() || c.discordServerId), reviews: c.reviews || [] }, ...extras.publicExtras(),
+    };
+  }
+  const LEGAL_KEYS = ['impressum', 'datenschutz', 'widerruf', 'versand', 'zahlung', 'agb'];
+  const legalText = k => Legal.fillLegal((db.data.settings.legal || {})[k], (db.data.settings.shop || {}).company, ((db.data.settings.shop || {}).seo || {}).siteUrl || baseUrl);
+  const contactInfo = () => { const c = db.data.settings.contact || {}; return { email: c.email || '', phone: c.phone || '', address: c.address || '' }; };
+  /* EmailJS läuft im Browser des Kunden und braucht dafür seine IDs. Die gibt es nur noch zur eigenen,
+     frischen Bestellung (mit Abruf-Token) und nur, solange die Bestätigung noch nicht raus ist. */
+  function confirmCfg(o) {
+    const ej = emailjsCfg();
+    if (!ej || mailer || (o.mail && o.mail !== 'aus') || Date.now() - Date.parse(o.createdAt) > 60 * 60e3) return null;
+    const T = (db.data.settings.shop || {}).mailTexts || {}; const mail = contactInfo().email;
+    return { emailjs: ej, intro: T[o.paymentMethod === 'mollie' ? 'mollie' : o.type === 'bestellung' ? 'bestellung' : 'anfrage'] || '', replyTo: /^\[/.test(mail) ? '' : mail };
   }
   const HOME_SLOTS = ['hero', 'system', 'lifestyle'];
   const HOME_NAMES = { hero: 'Startseite: Titelbild', system: 'Startseite: Das AYVO System', lifestyle: 'Startseite: Lifestyle-Bild' };
@@ -126,6 +184,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
     items = V.arr(items, 50, 'Warenkorb');
     const lines = []; const problems = [];
     for (const it of items) {
+      if (!it || typeof it !== 'object') throw new V.BadRequest('Warenkorb ist ungültig.');
       const p = db.data.products.find(x => x.id === String(it.productId));
       const qty = Math.floor(Number(it.qty));
       if (!p || p.status !== 'published') { problems.push({ key: it.key, error: 'Dieses Produkt ist nicht mehr erhältlich.' }); continue; }
@@ -202,13 +261,29 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
      ROUTER
      ===================================================================== */
   async function handle(req, res) {
-    const url = new URL(req.url, 'http://x');
+    // Kaputte Adressen (z. B. „//“) haben bis 8.9 den ganzen Server beendet
+    let url; try { url = new URL(req.url, 'http://x'); } catch { return fail(res, 400, 'Ungültige Adresse.'); }
     const p = url.pathname;
     const M = req.method;
     try {
+      if (p.startsWith('/api/')) {
+        const who = ip(req);
+        // Ohne echte Besucher-Adresse (lokal oder Proxy meldet nichts) würde die Bremse alle gemeinsam treffen
+        if (!auth.isPrivateIp(who)) { if (apiLimiter.blocked(who)) return fail(res, 429, 'Zu viele Anfragen. Bitte kurz warten.', { 'Retry-After': '60' }); apiLimiter.hit(who); }
+        // Fremde Websites dürfen im Namen eines Besuchers nichts auslösen
+        const from = req.headers['sec-fetch-site'];
+        if (M !== 'GET' && M !== 'HEAD' && p !== '/api/mollie/webhook' && from && from !== 'same-origin' && from !== 'none') return fail(res, 403, 'Anfrage von einer fremden Seite abgelehnt.');
+      }
       /* ---------- Öffentliche API ---------- */
       if (p === '/api/health') return json(res, 200, { ok: true, ayvo: true });
-      if (p === '/api/settings' && M === 'GET') { const ps = publicSettings(); if (ps.maintenance && auth.getSession(db, cookies(req).ayvo_team)) ps.teamView = true; return json(res, 200, ps); }
+      // 8.10: /api/settings gibt es nicht mehr (404). Der Shop bekommt nur noch das Nötigste, und die Adresse
+      // lässt sich nicht einfach im Browser öffnen. Rechtstexte und Kontakt kommen erst, wenn jemand die Seite öffnet.
+      if (p.startsWith('/api/shop/') && M === 'GET' && !['document', 'iframe'].includes(req.headers['sec-fetch-dest'])) {
+        const key = p.slice('/api/shop/'.length);
+        if (key === 'start') { const ps = shopStart(); if (ps.maintenance && auth.getSession(db, cookies(req).ayvo_team)) ps.teamView = true; return json(res, 200, ps); }
+        if (key === 'kontakt') return json(res, 200, contactInfo());
+        if (LEGAL_KEYS.includes(key)) return json(res, 200, { text: legalText(key) });
+      }
       if (p === '/api/categories' && M === 'GET') {
         const counts = {}; publishedProducts().forEach(x => { counts[x.categoryId] = (counts[x.categoryId] || 0) + 1; });
         return json(res, 200, db.data.categories.filter(c => c.published).sort((a, b) => a.sort - b.sort).map(c => ({ id: c.id, name: c.name, slug: c.slug, description: c.description, image: c.imageMediaId ? mediaUrl(c.imageMediaId) : null, count: counts[c.id] || 0 })));
@@ -235,30 +310,34 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         // Bestätigungsseite: nur mit geheimem Abruf-Token aus der Bestellung
         const o = db.data.orders.find(x => x.number === m[1]);
         const t = url.searchParams.get('t') || '';
-        if (!o || !o.viewToken || t.length !== o.viewToken.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(o.viewToken))) return fail(res, 404, 'Bestellung nicht gefunden.');
+        if (!tokenOk(o, t)) return fail(res, 404, 'Bestellung nicht gefunden.');
         const ex = await extras.orderView(o); const o2 = db.data.orders.find(x => x.id === o.id) || o;
-        return json(res, 200, { number: o2.number, createdAt: o2.createdAt, items: o2.items, subtotal: o2.subtotal, shipping: o2.shipping, total: o2.total, paymentStatus: o2.paymentStatus, firstName: o2.customer.firstName, type: o2.type || 'anfrage', paymentLabel: o2.paymentLabel || 'Unverbindliche Anfrage', bank: o2.bank || null, delivery: o2.delivery || null, gift: o2.gift || null, mail: o2.mail || 'aus', email: o2.customer.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2'), ...ex, paymentMethod: o2.paymentMethod || 'anfrage' });
+        return json(res, 200, { number: o2.number, createdAt: o2.createdAt, items: o2.items, subtotal: o2.subtotal, shipping: o2.shipping, total: o2.total, paymentStatus: o2.paymentStatus, firstName: o2.customer.firstName, type: o2.type || 'anfrage', paymentLabel: o2.paymentLabel || 'Unverbindliche Anfrage', bank: o2.bank || null, delivery: o2.delivery || null, gift: o2.gift || null, mail: o2.mail || 'aus', email: o2.customer.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2'), ...ex, paymentMethod: o2.paymentMethod || 'anfrage', confirm: confirmCfg(o2) });
       }
       if ((m = p.match(/^\/api\/orders\/([\w-]+)\/mail$/)) && M === 'POST') {
         // Der Browser meldet, ob die EmailJS-Bestätigung rausging (nur mit Abruf-Token, nur einmal)
         const b = await readJson(req);
         const o = db.data.orders.find(x => x.number === m[1]);
         const t = String(b.t || '');
-        if (!o || !o.viewToken || t.length !== o.viewToken.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(o.viewToken))) return fail(res, 404, 'Bestellung nicht gefunden.');
+        if (!tokenOk(o, t)) return fail(res, 404, 'Bestellung nicht gefunden.');
         const state = b.state === 'gesendet' ? 'gesendet' : 'fehler';
         if (!o.mail || o.mail === 'aus') db.tx(d => { const x = d.orders.find(y => y.id === o.id); x.mail = state; x.history.push({ at: now(), by: 'System', change: state === 'gesendet' ? 'Bestätigung per E-Mail gesendet (EmailJS)' : 'Bestätigungs-E-Mail (EmailJS) fehlgeschlagen' }); });
         return json(res, 200, { ok: true });
       }
-      if (p.startsWith('/api/') && await extras.publicRoutes({ p, M, req, res, url, json, fail, readJson, readBody, ip: ip(req), cookies: cookies(req), quoteCart, secure: secureCookie })) return;
+      if (p.startsWith('/api/') && await extras.publicRoutes({ p, M, req, res, url, json, fail, readJson, readBody, ip: ip(req), cookies: cookies(req), quoteCart, isPage: x => SITE_PAGES.test(x), secure: isHttps(req) })) return;
       if (p === '/api/community/stats' && M === 'GET') {
         try { const s = await communityStats(); return s ? json(res, 200, s, { 'Cache-Control': 'public, max-age=60' }) : fail(res, 404, 'Keine Statistik eingerichtet.'); }
         catch (e) { return fail(res, 502, 'Statistik gerade nicht erreichbar.'); }
+      }
+      if (p === '/api/community/live' && M === 'GET') {
+        const s = await communityLive(); return s ? json(res, 200, s, { 'Cache-Control': 'public, max-age=60' }) : fail(res, 404, 'Gerade keine Daten.');
       }
       if (p === '/api/contact' && M === 'POST') {
         if (contactLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.');
         const b = await readJson(req);
         if (b.website) return json(res, 200, { ok: true }); // Spam-Falle
         const msg = { id: crypto.randomUUID(), at: now(), name: V.str(b.name, 100, { required: true, name: 'Name' }), email: V.email(b.email), message: V.str(b.message, 3000, { required: true, name: 'Nachricht' }), read: false };
+        if (contactLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Nachrichten. Bitte später erneut versuchen.');
         contactLimiter.hit(ip(req));
         db.tx(d => { d.messages.unshift(msg); d.messages = d.messages.slice(0, 500); });
         notifier.fire(notifier.send('team_nachricht', { msg }));
@@ -274,7 +353,9 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         const uname = String(b.username || '').trim().toLowerCase();
         const user = uname ? db.data.users.find(u => u.username === uname) : (db.data.users.find(u => u.role === 'owner') || db.data.users[0]);
         if (!db.data.users.length) return fail(res, 503, 'Der Team-Zugang ist noch nicht eingerichtet. Siehe README: INITIAL_TEAM_PASSWORD.');
-        const ok = !!user && auth.verifyPassword(String(b.password || ''), user.passwordHash);
+        // Noch einmal prüfen: viele Anfragen gleichzeitig dürfen die Bremse nicht umgehen
+        if (loginLimiter.blocked(key) || globalLoginLimiter.blocked('all')) return fail(res, 429, 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.', { 'Retry-After': '900' });
+        const ok = auth.verifyLogin(String(b.password || '').slice(0, 500), user);
         if (!ok) {
           loginLimiter.hit(key); globalLoginLimiter.hit('all');
           db.tx(d => audit(d, 'unbekannt', 'login.fehlgeschlagen', `IP ${key}`));
@@ -284,12 +365,12 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         loginLimiter.reset(key);
         const { token, csrf } = auth.createSession(db, user.id);
         db.tx(d => audit(d, user.username, 'login', 'Angemeldet'));
-        return json(res, 200, { ok: true, csrf, mustChangePassword: user.mustChangePassword }, { 'Set-Cookie': sessionCookie(token, auth.SESSION_HOURS * 3600) });
+        return json(res, 200, { ok: true, csrf, mustChangePassword: user.mustChangePassword }, { 'Set-Cookie': sessionCookie(token, auth.SESSION_HOURS * 3600, isHttps(req)) });
       }
       if (p === '/api/team/logout' && M === 'POST') {
         const s = requireTeam(req, res, { allowMustChange: true }); if (!s) return;
         auth.destroySession(db, s.token);
-        return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) });
+        return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0, isHttps(req)) });
       }
       if (p === '/api/team/me' && M === 'GET') {
         const s = auth.getSession(db, cookies(req).ayvo_team);
@@ -301,6 +382,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         const key = 'pw:' + ip(req);
         if (loginLimiter.blocked(key)) return fail(res, 429, 'Zu viele Fehlversuche. Bitte später erneut versuchen.');
         const b = await readJson(req);
+        if (loginLimiter.blocked(key)) return fail(res, 429, 'Zu viele Fehlversuche. Bitte später erneut versuchen.');
         if (!auth.verifyPassword(String(b.current || ''), s.user.passwordHash)) { loginLimiter.hit(key); return fail(res, 400, 'Das aktuelle Passwort ist falsch.'); }
         if (String(b.next) !== String(b.confirm)) return fail(res, 400, 'Die neuen Passwörter stimmen nicht überein.');
         const probs = auth.passwordProblems(b.next);
@@ -359,9 +441,12 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   async function createOrder(req, res) {
     if (orderLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Bestellungen in kurzer Zeit. Bitte später erneut versuchen.');
     extras.orderGate();   // Bestell-Schalter im Team-Panel
+    Pay.setMollieApi(mollieOn());
     const b = await readJson(req);
     const key = V.str(b.idempotencyKey, 80, { required: true, name: 'Bestell-Schlüssel' });
     const dup = db.data.orders.find(o => o.idempotencyKey === key);
+    // Den Abruf-Link gibt es nur zurück, wenn es wirklich dieselbe Person ist
+    if (dup && String((b.customer || {}).email || '').trim().toLowerCase() !== dup.customer.email.toLowerCase()) throw new V.BadRequest('Bitte lade die Seite neu und versuche es noch einmal.', 409);
     if (dup) return json(res, 200, { number: dup.number, viewToken: dup.viewToken, duplicate: true }); // doppeltes Absenden
 
     if (!b.acceptTerms) throw new V.BadRequest('Bitte bestätige die Hinweise zur Anfrage.');
@@ -389,13 +474,17 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
     const payMethod = b.paymentMethod || Pay.availableMethods(db.data.payment)[0];
     if (!Pay.availableMethods(db.data.payment).includes(payMethod)) throw new V.BadRequest('Diese Zahlungsart ist nicht verfügbar. Bitte eine andere wählen.');
     const provider = Pay.METHOD_INFO[payMethod];
-    const bankSnap = payMethod === 'vorkasse' ? Pay.publicMethods(db.data.payment).find(x => x.id === 'vorkasse').bank : null;
+    const bankSnap = payMethod === 'vorkasse' ? Pay.publicMethods(db.data.payment, { withBank: true }).find(x => x.id === 'vorkasse').bank : null;
 
     const cart = quoteCart(b.items);
     if (cart.problems.length) return json(res, 409, { error: 'Dein Warenkorb hat sich geändert. Bitte prüfe ihn noch einmal.', problems: cart.problems });
     if (!cart.lines.length) throw new V.BadRequest('Dein Warenkorb ist leer.');
     // Version 6: Rabattcode, Sets, Vorbestell-Bonus, Gutscheinkarte – alles vom Server gerechnet
-    const priced = extras.priceCart(cart, { method, code: b.discountCode, giftCode: b.giftCode, email: customer.email });
+    if (orderLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele Bestellungen in kurzer Zeit. Bitte später erneut versuchen.');
+    if ((b.discountCode || b.giftCode) && codeLimiter.blocked(ip(req))) return fail(res, 429, 'Zu viele falsche Codes. Bitte später erneut versuchen.');
+    let priced;
+    try { priced = extras.priceCart(cart, { method, code: b.discountCode, giftCode: b.giftCode, email: customer.email }); }
+    catch (e) { if (e instanceof V.BadRequest) codeLimiter.hit(ip(req)); throw e; }
     const shipping = priced.shipping;
     const total = priced.total;
     if (payMethod === 'mollie' && total < 1) throw new V.BadRequest('Online-Zahlung geht ab 1 €. Bitte eine andere Zahlungsart wählen.');
@@ -589,8 +678,8 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
       fs.writeFileSync(path.join(db.uploadsDir, file), buf);
       const media = {
         id: fileId, file, mime: type, size: buf.length, createdAt: now(),
-        originalName: V.str(decodeURIComponent(url.searchParams.get('name') || ''), 120, { name: 'Dateiname' }).replace(/[^\w .-]/g, ''),
-        alt: V.str(decodeURIComponent(url.searchParams.get('alt') || ''), 200, { name: 'Alternativtext' }),
+        originalName: V.str(decode(url.searchParams.get('name') || ''), 120, { name: 'Dateiname' }).replace(/[^\w .-]/g, ''),
+        alt: V.str(decode(url.searchParams.get('alt') || ''), 200, { name: 'Alternativtext' }),
         width: Number(url.searchParams.get('w')) || null, height: Number(url.searchParams.get('h')) || null,
       };
       db.tx(d => { d.media.push(media); audit(d, who, 'bild.hochgeladen', `${media.originalName || file} (${Math.round(buf.length / 1024)} KB)`, media.id); });
@@ -703,6 +792,9 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
       return json(res, 200, { ok: true });
     }
 
+    /* --- Rechtstexte, wie Besucher sie sehen (Firmendaten eingesetzt) --- */
+    if (p === '/legal-view' && M === 'GET') return json(res, 200, Object.fromEntries(LEGAL_KEYS.map(k => [k, legalText(k)])));
+
     /* --- Einstellungen --- */
     if (p === '/settings' && M === 'GET') return json(res, 200, db.data.settings);
     if (p === '/settings' && M === 'PUT') {
@@ -730,13 +822,13 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
         community: {
           discordUrl: /^https:\/\/(discord\.gg|discord\.com)\//.test(String(b.community?.discordUrl || '')) ? String(b.community.discordUrl).slice(0, 200) : '',
           // v8: Server-ID für die Live-Mitgliederzahl (Discord-Widget muss im Server eingeschaltet sein)
-          statsUrl: (() => { const u = String(b.community?.statsUrl ?? STATS_DEFAULT).trim(); if (u && !/^https:\/\/[\w.-]+(:\d+)?\/[\w./?=&-]*$/.test(u)) throw new V.BadRequest('Statistik-Adresse bitte so: https://api.ayvo-home.eu/v1/public/stats'); return u.slice(0, 200); })(),
+          statsUrl: (() => { const u = String(b.community?.statsUrl ?? STATS_DEFAULT).trim(); if (u && (!urlOk(u) || !/^https:\/\/[\w.-]+(:\d+)?\/[\w./?=&-]*$/.test(u))) throw new V.BadRequest('Statistik-Adresse bitte so: https://api.ayvo-home.eu/v1/public/stats'); return u.slice(0, 200); })(),
           discordServerId: /^\d{17,20}$/.test(String(b.community?.discordServerId || '').trim()) ? String(b.community.discordServerId).trim() : '',
           reviews: V.arr(b.community?.reviews || [], 30, 'Kundenstimmen').map(r => ({ name: V.str(r.name, 60, { required: true, name: 'Name' }), text: V.str(r.text, 400, { required: true, name: 'Text' }), stars: Math.max(1, Math.min(5, Math.round(Number(r.stars) || 5))) })),
         },
       };
       if (!clean.shippingMethods.length) throw new V.BadRequest('Mindestens eine Versandart wird gebraucht.');
-      db.tx(d => { d.settings = clean; audit(d, who, 'einstellungen.geaendert', 'Shop-Einstellungen gespeichert'); });
+      db.tx(d => { d.settings = { ...d.settings, ...clean }; audit(d, who, 'einstellungen.geaendert', 'Shop-Einstellungen gespeichert'); });
       return json(res, 200, clean);
     }
 

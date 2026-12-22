@@ -463,7 +463,7 @@
     const WHAT = [['orders', 'Bestellungen & Einnahmen', 'Alle Bestellungen. Umsatz und Dashboard stehen danach auf 0.'], ['messages', 'Nachrichten', 'Kontaktformular und Warteliste'], ['stats', 'Besucher-Statistik', ''], ['customers', 'Kundenkonten', 'Logins und gespeicherte Adressen'], ['reviews', 'Bewertungen', ''], ['returns', 'Retouren', ''], ['warranty', 'Garantie-Registrierungen', ''], ['notify', 'Benachrichtigen-Liste', ''], ['giftcards', 'Gutscheinkarten', 'Auch schon verkaufte Karten!'], ['audit', 'Protokoll', '']];
     main.innerHTML = head('Daten & Sicherung', 'Sicherung herunterladen, Testdaten löschen, Sicherung wieder einspielen.') + `
       <div class="grid2">
-      <section class="panel"><h2>1. Sicherung herunterladen</h2><p>Eine Datei mit allem: Produkte, Bestellungen, Kunden, Einstellungen. Geheime Schlüssel (z. B. Mollie) sind <b>nicht</b> drin.</p>
+      <section class="panel"><h2>1. Sicherung herunterladen</h2><p>Eine Datei mit allem: Produkte, Bestellungen, Kunden, Einstellungen. Geheime Schlüssel (z. B. Mollie) und Team-Zugänge sind <b>nicht</b> drin.</p>
         <button class="btn primary" id="bkDl">Sicherung herunterladen</button><p class="hint">Gut aufheben – nicht öffentlich teilen (Kundendaten!).</p></section>
       <section class="panel"><h2>Sicherung einspielen</h2><p>Ersetzt <b>alle</b> aktuellen Daten durch die Sicherung. Du bleibst angemeldet.</p>
         ${me.role === 'owner' || !me.role ? `<label class="fl" for="bkFile">Sicherungs-Datei (.json)</label><input class="in" type="file" id="bkFile" accept="application/json,.json"><button class="u-5371db btn ghost" id="bkUp" disabled>Einspielen</button>` : '<p class="muted small">Nur der Inhaber darf eine Sicherung einspielen.</p>'}</section>
@@ -499,7 +499,7 @@
 
   /* ---------------- Rechtliches (6.1): Firmendaten einmal eintragen, Vorlagen füllen sich ---------------- */
   async function pLegal() {
-    const [s, pub, tpl] = await Promise.all([api('/api/team/shop'), api('/api/settings'), api('/api/team/legal-templates')]);
+    const [s, pub, tpl] = await Promise.all([api('/api/team/shop'), api('/api/team/legal-view'), api('/api/team/legal-templates')]);
     const F = [['firma', 'Firma / Name mit Rechtsform *', 'z. B. Max Muster oder Muster GmbH'], ['strasse', 'Straße und Hausnummer *', ''], ['ort', 'PLZ und Ort *', ''], ['telefon', 'Telefon *', ''], ['email', 'E-Mail *', ''], ['register', 'Handelsregister', 'nur falls vorhanden'], ['ustid', 'USt-ID', 'nur falls vorhanden'], ['verantwortlich', 'Verantwortlich für den Inhalt', 'leer = Firma + Adresse'], ['hoster', 'Hoster', 'z. B. Netlify, Inc., USA']];
     const NAMES = { impressum: 'Impressum', datenschutz: 'Datenschutz', agb: 'AGB', widerruf: 'Widerruf', versand: 'Versand', zahlung: 'Zahlung' };
     const open = t => (String(t || '').match(/\[Bitte eintragen:|\[Platzhalter/g) || []).length;
@@ -509,7 +509,7 @@
       <div class="panel"><h2>Deine Firmendaten</h2><p class="small muted">Einmal eintragen – sie erscheinen automatisch überall, wo in den Texten <code>{{firma|…}}</code> usw. steht.</p>
         <div class="u-002535 grid2">${F.map(([k, l, ph]) => `<div><label class="fl" for="c-${k}">${l}</label><input class="in" id="c-${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph)}"></div>`).join('')}</div>
         <div class="u-553a64 row"><button class="btn primary" id="cSave">Firmendaten speichern</button></div></div>
-      <div class="panel"><h2>Texte</h2><table class="t"><thead><tr><th>Seite</th><th>Stand</th><th></th></tr></thead><tbody>${Object.keys(NAMES).map(k => { const t = (pub.legal || {})[k] || ''; const n = open(t); const empty = !t.trim();
+      <div class="panel"><h2>Texte</h2><table class="t"><thead><tr><th>Seite</th><th>Stand</th><th></th></tr></thead><tbody>${Object.keys(NAMES).map(k => { const t = (pub || {})[k] || ''; const n = open(t); const empty = !t.trim();
         return `<tr><td><b>${NAMES[k]}</b></td><td>${empty ? pill('Leer', 'warn') : n ? pill(`${n} Platzhalter offen`, 'warn') : pill('Ausgefüllt', 'ok')}</td><td class="u-4ddbe9">${tpl[k] ? `<button class="btn ghost sm" data-tpl="${k}">Vorlage einfügen</button> ` : ''}<a class="btn ghost sm" href="/rechtliches/${k}" target="_blank" rel="noopener">Ansehen ↗</a> <a class="btn ghost sm" href="#/einstellungen">Bearbeiten</a></td></tr>`; }).join('')}</tbody></table>
         <p class="hint">Bearbeiten: unter „Versand &amp; Texte“ → Rechtstexte. Solange Platzhalter offen sind, sehen Besucher dort einen Hinweis „Vorlage“.</p></div>`;
     $('#cSave').onclick = e => busy(e.currentTarget, async () => {

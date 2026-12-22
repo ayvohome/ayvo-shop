@@ -8,7 +8,8 @@ const crypto = require('crypto');
 class BadRequest extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
 
 const str = (v, max = 500, { required = false, name = 'Feld' } = {}) => {
-  const s = v == null ? '' : String(v).trim();
+  // unsichtbare Steuerzeichen raus (Zeilenumbruch + Tab bleiben)
+  const s = v == null ? '' : String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
   if (required && !s) throw new BadRequest(`${name} fehlt.`);
   if (s.length > max) throw new BadRequest(`${name} ist zu lang (max. ${max} Zeichen).`);
   return s;
@@ -25,7 +26,7 @@ const arr = (v, max = 100, name = 'Liste') => { if (v == null) return []; if (!A
 const hex = v => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toLowerCase() : null);
 const slugify = s => String(s || '').toLowerCase().normalize('NFKD').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
   .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
-const email = v => { const s = str(v, 200, { required: true, name: 'E-Mail' }); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s)) throw new BadRequest('Bitte eine gültige E-Mail-Adresse eingeben.'); return s; };
+const email = v => { const s = str(v, 200, { required: true, name: 'E-Mail' }); if (!/^[^\s@,;:<>()[\]"\\]+@[^\s@,;:<>()[\]"\\]+\.[^\s@,;:<>()[\]"\\]{2,}$/.test(s)) throw new BadRequest('Bitte eine gültige E-Mail-Adresse eingeben.'); return s; };
 
 const STATUSES = ['draft', 'published', 'archived'];
 const AVAIL = ['in_stock', 'preorder', 'out_of_stock', 'coming_soon'];

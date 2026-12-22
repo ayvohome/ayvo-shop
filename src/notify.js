@@ -176,6 +176,7 @@ function createNotifier({ db, env = {}, baseUrl = '', log = console.log }) {
 
   async function deliver({ to, replyTo, subject, html, text }) {
     const t = transport(); if (!t) return 'aus';
+    subject = String(subject).replace(/[\r\n]+/g, ' ').slice(0, 200);
     if (t.kind === 'resend') await sendResend({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM, to, replyTo: replyTo || env.MAIL_REPLY_TO || undefined, subject, html, text });
     else await sendEmailjs({ ...t, params: { to_email: to, reply_to: replyTo || contact(), subject, html, text, shop_name: 'Ayvo' } });
     return 'gesendet';

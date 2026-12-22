@@ -390,7 +390,7 @@
         <path class="h" d="M250 270 A230 230 0 0 1 710 270 Z"/><rect class="h" x="440" y="20" width="80" height="190" rx="22"/><rect class="h" x="195" y="240" width="570" height="62" rx="31"/></svg>
     </section>`;
     const check = async manual => {
-      try { const st = await api('/api/settings'); if (!st.maintenance) { location.reload(); return; } } catch { }
+      try { const st = await api('/api/shop/start'); if (!st.maintenance) { location.reload(); return; } } catch { }
       if (manual) toast('Noch in Wartung. Wir prüfen jede Minute von selbst.');
     };
     $('#mt9Retry').onclick = () => check(true);

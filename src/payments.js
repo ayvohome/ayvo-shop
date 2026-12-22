@@ -66,10 +66,11 @@ function availableMethods(cfg) {
   if (!out.length) out.push('anfrage'); // Notfall: nie ohne Möglichkeit
   return out;
 }
-function publicMethods(cfg) {
+/* withBank: Kontodaten nur für die eigene Bestellung. In den öffentlichen Shop-Daten steht nur die Frist (8.10). */
+function publicMethods(cfg, { withBank = false } = {}) {
   return availableMethods(cfg).map(k => ({ id: k, label: METHOD_INFO[k].label,
     ...(k === 'mollie' ? { mollie: { mode: cfg.mollie.mode, link: cfg.mollie.mode === 'link' ? cfg.mollie.link : '', methods: cfg.mollie.methods || '' } } : {}),
-    ...(k === 'vorkasse' ? { bank: { accountHolder: cfg.vorkasse.accountHolder, iban: fmtIban(cfg.vorkasse.iban), bic: cfg.vorkasse.bic, bankName: cfg.vorkasse.bankName, days: cfg.vorkasse.days } } : {}) }));
+    ...(k === 'vorkasse' ? { bank: withBank ? { accountHolder: cfg.vorkasse.accountHolder, iban: fmtIban(cfg.vorkasse.iban), bic: cfg.vorkasse.bic, bankName: cfg.vorkasse.bankName, days: cfg.vorkasse.days } : { days: cfg.vorkasse.days } } : {}) }));
 }
 
 const mask = v => (v ? { set: true, hint: '••••' + String(v).slice(-4) } : { set: false, hint: '' });

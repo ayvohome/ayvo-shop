@@ -1,28 +1,19 @@
 /* =====================================================================
    AYVO v8 – Discord-Live-Block (Mitglieder, gerade online, Avatare)
 
-   Nutzung:  window.AyvoDiscord.mount(el, { discordUrl, discordServerId })
+   Nutzung:  window.AyvoDiscord.mount(el, { discordUrl, live })
 
-   Ablauf:
-   1. Server-ID da?  GET https://discord.com/api/guilds/{id}/widget.json
-      -> Servername, presence_count (online), members (max. 99), instant_invite
-   2. Einladungscode aus discordUrl oder instant_invite?
-      GET https://discord.com/api/v10/invites/{code}?with_counts=true
-      -> approximate_member_count (Gesamtzahl Mitglieder)
-   Seit 8.6 zuerst: Ayvo-API (/api/community/stats im eigenen Server, der
-   https://api.ayvo-home.eu/v1/public/stats abfragt; ohne Server direkt).
-   -> members, online, voice. Discord (oben) nur noch für Name + Avatare
-   oder als Ersatz, wenn die Ayvo-API nicht antwortet.
-   Beides ist öffentlich und braucht keinen Token. Ergebnis 5 Minuten in
-   sessionStorage, Zeitlimit 6 Sekunden, Fehler werden leise abgefangen.
+   Seit 8.10 fragt nur noch der eigene Server nach (/api/community/live):
+   Zahlen von der Ayvo-API, Servername + Avatare vom Discord-Widget, als
+   Ersatz die Zahlen von Discord. Der Browser kennt die Server-ID nicht mehr.
+   Ergebnis 5 Minuten in sessionStorage, Zeitlimit, Fehler leise abgefangen.
    Ehrlich: Es werden nur echte Zahlen von Discord gezeigt, sonst keine.
    ===================================================================== */
 (function () {
   'use strict';
 
-  var API = 'https://discord.com/api';
   var TTL = 5 * 60 * 1000;
-  var TIMEOUT = 6000;
+  var TIMEOUT = 12000;
   var MAX_AVATARS = 12;
   var KEY = 'ayvo.dc8.';
   var fmt = function (n) { try { return new Intl.NumberFormat('de-DE').format(n); } catch (e) { return String(n); } };
@@ -59,10 +50,6 @@
       return /^(www\.)?(discord\.gg|discord\.com|discordapp\.com)$/i.test(x.hostname) ? x.href : '';
     } catch (e) { return ''; }
   }
-  function inviteCode(u) {
-    var m = String(u || '').match(/(?:discord\.gg|discord(?:app)?\.com\/invite)\/([A-Za-z0-9-]{2,64})/i);
-    return m ? m[1] : '';
-  }
   function avatarUrl(u) {
     try { var x = new URL(String(u || '')); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; }
   }
@@ -90,72 +77,21 @@
   }
   function writeCache(k, v) { try { sessionStorage.setItem(k, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { } }
 
-  // Ayvo-API: erst über den eigenen Server, sonst direkt (Netlify/HTML)
-  function ayvoStats(statsUrl) {
-    var num = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : null; };
-    var pick = function (r) {
-      var d = r.ok && r.data; if (!d) return null;
-      var s = { total: num(d.members), online: num(d.online), voice: num(d.voice) };
-      return s.total == null && s.online == null ? null : s;
-    };
-    return getJSON('/api/community/stats').then(function (r) {
-      var s = pick(r); if (s || !statsUrl) return s;
-      return getJSON(statsUrl).then(pick);
-    });
-  }
-
-  // Liefert { state: 'ok'|'off', name, online, total, voice, members, invite }
-  function load(id, url, statsUrl) {
-    var k = KEY + id + '|' + inviteCode(url) + '|' + (statsUrl || '');
+  // Alles kommt vom eigenen Server (/api/community/live): Zahlen von der Ayvo-API, Name + Avatare von Discord.
+  // Liefert { state: 'ok'|'off', name, online, total, voice, members }
+  function load() {
+    var k = KEY + 'live';
     var hit = readCache(k);
     if (hit) return Promise.resolve(hit);
-    return ayvoStats(statsUrl).then(function (s) {
-      if (!s) return discordOnly(id, url);
-      var res = { state: 'ok', name: '', online: s.online, total: s.total, voice: s.voice, invite: '', members: [] };
-      if (!/^\d{17,20}$/.test(id)) return res;
-      // Name + Avatare vom Discord-Widget dazu (Zahlen bleiben von der Ayvo-API)
-      return getJSON(API + '/guilds/' + id + '/widget.json').then(function (w) {
-        var d = w.ok && w.data; if (!d) return res;
-        res.name = typeof d.name === 'string' ? d.name.slice(0, 100) : '';
-        res.invite = safeUrl(d.instant_invite);
-        res.members = (Array.isArray(d.members) ? d.members : []).slice(0, 99).map(function (m) {
-          return { n: String((m && m.username) || '').slice(0, 40), a: avatarUrl(m && m.avatar_url) };
-        });
-        return res;
-      });
-    }).then(function (res) {
-      if (res.state === 'ok') writeCache(k, res);
-      return res;
-    });
-  }
-
-  // Alter Weg: nur Discord (Widget + Einladung)
-  function discordOnly(id, url) {
-    if (!/^\d{17,20}$/.test(id)) return Promise.resolve({ state: 'off', status: 0 });
-    return getJSON(API + '/guilds/' + id + '/widget.json').then(function (w) {
-      if (!w.ok || !w.data) return { state: 'off', status: w.status }; // Widget aus, falsche ID oder kein Netz
-      var d = w.data;
+    var num = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : null; };
+    return getJSON('/api/community/live').then(function (r) {
+      var d = r.ok && r.data; if (!d) return { state: 'off' };
       var res = {
-        state: 'ok',
-        name: typeof d.name === 'string' ? d.name.slice(0, 100) : '',
-        online: Number.isFinite(d.presence_count) ? d.presence_count : null,
-        total: null,
-        invite: safeUrl(d.instant_invite),
-        members: (Array.isArray(d.members) ? d.members : []).slice(0, 99).map(function (m) {
-          return { n: String((m && m.username) || '').slice(0, 40), a: avatarUrl(m && m.avatar_url) };
-        })
+        state: 'ok', name: typeof d.name === 'string' ? d.name.slice(0, 100) : '', online: num(d.online), total: num(d.total), voice: num(d.voice),
+        members: (Array.isArray(d.members) ? d.members : []).slice(0, 99).map(function (m) { return { n: String((m && m.n) || '').slice(0, 40), a: avatarUrl(m && m.a) }; })
       };
-      var code = inviteCode(url) || inviteCode(res.invite);
-      if (!code) return res;
-      return getJSON(API + '/v10/invites/' + encodeURIComponent(code) + '?with_counts=true').then(function (iv) {
-        var x = iv.ok && iv.data;
-        // Nur übernehmen, wenn die Einladung wirklich zu diesem Server gehört
-        if (x && (!x.guild || !x.guild.id || String(x.guild.id) === id)) {
-          if (Number.isFinite(x.approximate_member_count)) res.total = x.approximate_member_count;
-          if (res.online == null && Number.isFinite(x.approximate_presence_count)) res.online = x.approximate_presence_count;
-        }
-        return res;
-      });
+      writeCache(k, res);
+      return res;
     });
   }
 
@@ -290,7 +226,7 @@
       el.appendChild(ul);
     }
 
-    var link = href || r.invite;
+    var link = href;
     if (link) el.appendChild(joinBtn(link));
     if (!row.childNodes.length && !list.length) renderPlain(el, link);
   }
@@ -301,12 +237,10 @@
     cleanup();
     var my = ++run.id;
     var c = community || {};
-    var id = String(c.discordServerId || '').replace(/\D/g, '');
     var href = safeUrl(c.discordUrl);
-    var statsUrl = typeof c.statsUrl === 'string' && /^https:\/\//.test(c.statsUrl) ? c.statsUrl : '';
-    if (!/^\d{17,20}$/.test(id) && !statsUrl) { renderPlain(el, href); return; }
+    if (!c.live) { renderPlain(el, href); return; }
     renderSkeleton(el);
-    load(id, href, statsUrl).then(function (r) {
+    load().then(function (r) {
       if (my !== run.id || !el.isConnected) return; // inzwischen neue Seite
       if (r.state === 'ok') renderOk(el, r, href);
       else renderPlain(el, href);
@@ -349,7 +283,7 @@
   }
   async function load(force) {
     if (state.products && !force) return;
-    const [products, categories, settings] = await Promise.all([api('/api/products'), api('/api/categories'), api('/api/settings')]);
+    const [products, categories, settings] = await Promise.all([api('/api/products'), api('/api/categories'), api('/api/shop/start')]);
     Object.assign(state, { products, categories, settings });
     window.AyvoExtras?.onLoad?.(state);   // Version 6: z. B. englische Texte
     const b = $('#banner');
@@ -1983,11 +1917,11 @@
     const red = [...(o.reductions || []).map(r => [r.label, -r.amount]), ...(o.giftUsed ? [['Gutscheinkarte', -o.giftUsed.amount]] : [])];
     const items = (o.items || []).map(i => `${i.qty} × ${i.name}${(i.options || []).length ? ' (' + i.options.map(x => x.label).join(', ') + ')' : ''}: ${eur(i.total)}`).concat(red.map(([l, a]) => `${l}: − ${eur(-a)}`));
     const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const S = state.settings || {}; const contact = S.contact && !/^\[/.test(S.contact.email || '') ? S.contact.email : '';
+    const cf = o.confirm || {};
     return {
       to_email: o.customer.email, to_name: o.customer.firstName,
       order_number: o.number, order_type: isOrder ? 'Bestellung' : 'Anfrage',
-      intro: (S.mailTexts || {})[o.paymentMethod === 'mollie' ? 'mollie' : isOrder ? 'bestellung' : 'anfrage'] || (isOrder ? 'vielen Dank für deine Bestellung! Wir haben sie erhalten und bearbeiten sie jetzt.' : 'vielen Dank für deine Anfrage! Sie ist bei uns angekommen. Es wurde nichts bezahlt – wir melden uns mit allen Details.'),
+      intro: cf.intro || (isOrder ? 'vielen Dank für deine Bestellung! Wir haben sie erhalten und bearbeiten sie jetzt.' : 'vielen Dank für deine Anfrage! Sie ist bei uns angekommen. Es wurde nichts bezahlt – wir melden uns mit allen Details.'),
       items: items.join('\n'),
       items_html: (o.items || []).map(i => `<tr><td class="u-716b3d">${h(i.qty + ' × ' + i.name)}${(i.options || []).length ? `<br><span class="u-7ca32e">${h(i.options.map(x => x.label).join(' · '))}</span>` : ''}</td><td class="u-aff63f">${h(eur(i.total))}</td></tr>`).join('') + red.map(([l, a]) => `<tr><td class="u-4cb115">${h(l)}</td><td class="u-9bea7f">− ${h(eur(-a))}</td></tr>`).join(''),
       shipping: o.shipping ? eur(o.shipping) : 'kostenlos', total: eur(o.total),
@@ -1995,7 +1929,7 @@
       address: [a.company, a.street, `${a.zip || ''} ${a.city || ''}`.trim(), a.country].filter(Boolean).join(', '),
       gift: o.gift ? 'Als Geschenk verpackt' + (o.gift.message ? ' – Grußkarte: „' + o.gift.message + '“' : '') : '',
       bank_info: isOrder && o.bank ? `Bitte überweise ${eur(o.total)} an ${o.bank.accountHolder}, IBAN ${o.bank.iban}${o.bank.bic ? ', BIC ' + o.bank.bic : ''}. Verwendungszweck: ${o.number}` : '',
-      reply_to: contact, shop_name: 'Ayvo',
+      reply_to: cf.replyTo || '', shop_name: 'Ayvo',
     };
   }
 
@@ -2003,11 +1937,12 @@
   async function sendConfirmation(r, customer, billing, shippingAddress) {
     let ms = 'aus';
     const F = window.AYVO_EMAILJS || {};
-    const ej = (state.settings && state.settings.emailjs) || (F.serviceId && F.templateId && F.publicKey ? F : null);
+    // Die EmailJS-Daten kommen nur mit der eigenen Bestellung (nicht mehr öffentlich in den Shop-Daten)
+    let o; try { o = await api(`/api/orders/${encodeURIComponent(r.number)}?t=${encodeURIComponent(r.viewToken)}`); } catch { return; }
+    const ej = (o.confirm && o.confirm.emailjs) || (F.serviceId && F.templateId && F.publicKey ? F : null);
     // 1) Standard: EmailJS direkt aus der Website (im Admin eingetragen)
     if (ej) {
       try {
-        const o = await api(`/api/orders/${encodeURIComponent(r.number)}?t=${encodeURIComponent(r.viewToken)}`);
         await emailjsSend(ej, orderMailParams({ ...o, customer, billing, shippingAddress }));
         ms = 'gesendet';
       } catch { ms = 'fehler'; }
@@ -2018,10 +1953,9 @@
     // 2) Profi-Option: Netlify-Funktion mit Resend
     if (!window.AYVO_DEMO || !/^https?:$/.test(location.protocol)) return;
     try {
-      const o = await api(`/api/orders/${encodeURIComponent(r.number)}?t=${encodeURIComponent(r.viewToken)}`);
       const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 9000);
       const res = await fetch('/.netlify/functions/bestellbestaetigung', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-        body: JSON.stringify({ order: { number: o.number, type: o.type, items: o.items, shipping: o.shipping, total: o.total, delivery: o.delivery, gift: o.gift, bank: o.bank, customer, billing, shippingAddress } }) });
+        body: JSON.stringify({ order: { number: o.number, type: o.type, items: o.items, shipping: o.shipping, total: o.total, delivery: o.delivery, gift: o.gift, customer, billing, shippingAddress } }) });
       clearTimeout(tm);
       const ct = res.headers.get('content-type') || '';
       if (ct.includes('json')) { const j = await res.json(); ms = j.mail || (res.ok ? 'aus' : 'fehler'); }
@@ -2140,9 +2074,15 @@
       <div class="wrap"><div class="u-12a8d0 faq">${faqItems().concat([['Kann ich meine Anfrage ändern?', 'Ja. Schreib uns über das Kontaktformular und nenne deine Anfragenummer.'], ['Wie funktioniert der Versand?', 'Siehe Versandinformationen. Angaben werden vor dem Verkaufsstart ergänzt.']]).map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
       <p class="u-5c424b">Nicht gefunden, was du suchst? <a href="/kontakt" data-link>Schreib uns</a>.</p></div>`;
   }
-  function pageContact() {
+  // Rechtstexte + Kontakt lädt der Shop erst, wenn jemand die Seite öffnet
+  async function pageData(key) {
+    const at = location.pathname + location.hash;
+    let d; try { d = await api('/api/shop/' + key); } catch { d = null; }
+    return at === location.pathname + location.hash ? (d || { failed: true }) : null;   // null = Besucher ist schon woanders
+  }
+  async function pageContact() {
     title('Kontakt');
-    const c = state.settings.contact;
+    const c = await pageData('kontakt'); if (!c) return;
     const isPh = s => /^\[Platzhalter/.test(s || '');
     const show = s => isPh(s) ? `<span class="placeholder">${esc(s)}</span>` : esc(s);
     app.innerHTML = `<div class="wrap page-head"><h1 class="u-72baed display">Kontakt</h1></div>
@@ -2164,17 +2104,18 @@
       e.preventDefault(); const btn = $('#cSend'); btn.disabled = true;
       try {
         const r = await api('/api/contact', { method: 'POST', body: JSON.stringify({ name: $('#cName').value, email: $('#cEmail').value, message: $('#cMsg').value, website: $('#cWeb').value }) });
-        const ce = (state.settings.contact || {}).email || '', ceOk = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(ce);
+        const ce = c.email || '', ceOk = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(ce);
         $('#contact').innerHTML = r.demo ? `<h2>Fast geschafft</h2><p class="muted">In dieser Website-Version wird das Formular nicht automatisch verschickt.${ceOk ? ` Bitte schreib uns direkt: <a href="mailto:${esc(ce)}?subject=${encodeURIComponent('Anfrage über den AYVO Shop')}&body=${encodeURIComponent($('#cMsg').value)}">${esc(ce)}</a>` : ' Bitte nutze unseren Discord oder schreib uns per E-Mail.'}</p>`
           : '<h2>Danke!</h2><p class="muted">Deine Nachricht ist angekommen. Wir melden uns.</p>';
       } catch (err) { $('#cErr').textContent = err.message; btn.disabled = false; }
     });
   }
   const LEGAL = { impressum: 'Impressum', datenschutz: 'Datenschutzerklärung', widerruf: 'Widerrufsbelehrung', versand: 'Versandinformationen', zahlung: 'Zahlungsinformationen', agb: 'Allgemeine Geschäftsbedingungen' };
-  function pageLegal(key) {
+  async function pageLegal(key) {
     if (!LEGAL[key]) { app.innerHTML = '<div class="wrap empty"><h1>Seite nicht gefunden.</h1></div>'; return; }
     title(LEGAL[key]);
-    const txt = state.settings.legal[key] || '';
+    const d = await pageData(key); if (!d) return;
+    const txt = d.failed ? 'Der Text konnte gerade nicht geladen werden. Bitte lade die Seite neu.' : d.text || '';
     const ship = key === 'versand' ? `<h2>Versandarten</h2>${state.settings.shippingMethods.map(m => `<p>${esc(m.label)}: ${m.price ? eur(m.price) : 'kostenlos'}${m.freeFrom != null ? `, kostenlos ab ${eur(m.freeFrom)}` : ''}</p>`).join('')}` : '';
     app.innerHTML = `<div class="wrap page-head"><nav class="crumbs"><a href="/" data-link>AYVO</a><span>›</span><span>Rechtliches</span></nav><h1 class="u-bf15a6 display">${LEGAL[key]}</h1></div>
       <div class="wrap prose">${/^\[Platzhalter/.test(txt) ? `<p class="placeholder">${esc(txt)}</p>` : `<p>${esc(txt)}</p>`}${ship}</div>`;

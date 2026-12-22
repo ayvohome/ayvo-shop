@@ -65,16 +65,50 @@ function destroyAllSessions(db, userId, exceptToken) {
    höchstens 30 Fehlversuche in 15 Minuten. */
 function createLimiter({ max, windowMs }) {
   const hits = new Map();
+  // Speicher begrenzen: abgelaufene Einträge regelmäßig wegwerfen
+  const prune = () => { const old = Date.now() - windowMs; for (const [k, h] of hits) if (!h.length || h[h.length - 1] <= old) hits.delete(k); };
   return {
     blocked(key) {
       const h = (hits.get(key) || []).filter(t => t > Date.now() - windowMs);
-      hits.set(key, h);
+      if (h.length) hits.set(key, h); else hits.delete(key);
       return h.length >= max;
     },
-    hit(key) { const h = hits.get(key) || []; h.push(Date.now()); hits.set(key, h); },
+    hit(key) { if (hits.size > 5000) prune(); const h = hits.get(key) || []; h.push(Date.now()); if (h.length > max + 1) h.shift(); hits.set(key, h); },
     reset(key) { hits.delete(key); },
     retryAfter(key) { const h = hits.get(key) || []; return h.length ? Math.ceil((h[0] + windowMs - Date.now()) / 1000) : 0; },
   };
+}
+
+/* ---------- Echte Besucher-Adresse (8.10) ----------
+   Hinter dem Hoster-Proxy sieht der Server sonst für ALLE Besucher dieselbe
+   Adresse. Dann sperrt ein einziger Angreifer mit 5 Fehlversuchen das ganze Team aus.
+   X-Forwarded-For wird nur geglaubt, wenn die Verbindung aus dem internen Netz
+   kommt (also vom Proxy). Von rechts gelesen: vorne kann jeder etwas erfinden. */
+const cleanIp = s => String(s || '').trim().replace(/^::ffff:/i, '');
+const PRIVATE_IP = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i;
+const isIp = s => /^\d{1,3}(\.\d{1,3}){3}$/.test(s) || /^(?=.*:)[0-9a-f:]{2,45}$/i.test(s);
+// IPv6: ein Anschluss hat Milliarden Adressen -> nur das Netz (/64) zählt
+function ipKey(ip) {
+  if (!ip.includes(':')) return ip;
+  const [a, b] = ip.toLowerCase().split('::'); const head = a ? a.split(':') : [], tail = b ? b.split(':') : [];
+  const full = b === undefined ? head : [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
+  return full.slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+function clientIp(req) {
+  const remote = cleanIp(req.socket && req.socket.remoteAddress) || 'unknown';
+  if (!PRIVATE_IP.test(remote)) return isIp(remote) ? ipKey(remote) : remote;
+  const chain = String(req.headers['x-forwarded-for'] || '').split(',').map(cleanIp).filter(isIp).reverse();
+  const real = chain.find(x => !PRIVATE_IP.test(x)) || [cleanIp(req.headers['x-real-ip'])].find(x => isIp(x) && !PRIVATE_IP.test(x));
+  return real ? ipKey(real) : remote;
+}
+const isPrivateIp = ip => PRIVATE_IP.test(ip);
+
+/* Gleiche Rechenzeit, auch wenn es das Konto nicht gibt (sonst verrät die Antwortzeit, welche E-Mails ein Konto haben) */
+let dummyHash = null;
+function verifyLogin(pw, user) {
+  if (!user && !dummyHash) dummyHash = module.exports.hashPassword(crypto.randomBytes(16).toString('hex'));
+  const ok = module.exports.verifyPassword(pw, user ? user.passwordHash : dummyHash);
+  return !!user && ok;
 }
 
 /* ---------- Erstes Team-Konto anlegen ---------- */
@@ -101,4 +135,4 @@ function ensureInitialUser(db, initialPassword, log = console.log, initialHash =
   return { created: true };
 }
 
-module.exports = { hashPassword, verifyPassword, passwordProblems, createSession, getSession, destroySession, destroyAllSessions, createLimiter, ensureInitialUser, SESSION_HOURS };
+module.exports = { hashPassword, verifyPassword, passwordProblems, createSession, getSession, destroySession, destroyAllSessions, createLimiter, clientIp, isPrivateIp, verifyLogin, ensureInitialUser, SESSION_HOURS };

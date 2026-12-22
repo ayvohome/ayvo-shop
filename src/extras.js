@@ -183,7 +183,7 @@ function activateOrderGiftcards(d, order) {
 /* ---------------- Shop-Daten zum Veröffentlichen (Netlify) ----------------
    Alles, was ALLE Besucher sehen sollen (Produkte, Texte, Rabattcodes, Zahlungs-Einstellungen …).
    NICHT dabei: Bestellungen, Kundendaten, Nachrichten, Protokoll, geheime Schlüssel. */
-const PRIVATE_KEYS = ['orders', 'messages', 'audit', 'sessions', 'customers', 'customerSessions', 'notify', 'returns', 'warranty', 'stats', 'paymentSecrets', 'mailSecrets', 'idempotency'];
+const PRIVATE_KEYS = ['orders', 'messages', 'audit', 'sessions', 'customers', 'customerSessions', 'notify', 'returns', 'warranty', 'stats', 'paymentSecrets', 'mailSecrets', 'idempotency', 'startHashApplied'];
 function exportData(d) {
   const out = {};
   for (const [k, v] of Object.entries(d)) if (!PRIVATE_KEYS.includes(k)) out[k] = JSON.parse(JSON.stringify(v));
@@ -225,8 +225,7 @@ function publicExtras(d) {
     ordersOpen: !!s.ordersOpen, maintenance: s.maintenance && s.maintenance.enabled ? { enabled: true, text: s.maintenance.text, until: s.maintenance.until || '', label: s.maintenance.label || '' } : null, closedText: s.closedText, demoNotice: s.demoNotice, announce: s.announce, cookieBanner: s.cookieBanner !== false,
     preorderBonus: pb && pb.enabled ? { percent: pb.percent, limit: pb.limit, label: pb.label, left: pb.limit ? Math.max(0, pb.limit - preorderUsed(d)) : null } : null,
     bundles: d.bundles.filter(b => b.active).map(b => ({ id: b.id, name: b.name, productIds: b.productIds, percent: b.percent, text: b.text || '' })),
-    hasDiscounts: d.discounts.some(x => x.active), hasGiftcards: d.products.some(p => p.giftCard && p.status === 'published') || d.giftcards.some(g => g.active),
-    compat: s.compat || [], privacyFaq: s.privacyFaq || [], mailTexts: s.mailTexts, seo: s.seo,
+    compat: s.compat || [], privacyFaq: s.privacyFaq || [], seo: { description: (s.seo || {}).description || '' },
     reviewStats: reviewStats(d),
     events: publicEvents(d),
   };
@@ -268,9 +267,12 @@ function cleanAddress(a, i) {
    ctx: { db, req, res, url, p, M, json, fail, readJson, ip, cookies, setCookie, quoteCart, mediaUrl, mollie, baseUrl, audit }
    Rückgabe: true, wenn die Route behandelt wurde.
    ===================================================================== */
-function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
+function createExtras(opts) {
+  const { db, baseUrl, log, notifier = null, mollieClient = false } = opts;
+  // Immer frisch lesen: Der Schlüssel kann im Team-Panel auch nach dem Start eingetragen werden (8.10)
+  const mollieNow = () => opts.mollie || null;
   const N = notifier || { fire() { }, orderMail: async () => 'aus', send: async () => 'aus' };
-  const lim = { check: auth.createLimiter({ max: 40, windowMs: 15 * 60e3 }), form: auth.createLimiter({ max: 8, windowMs: 60 * 60e3 }), login: auth.createLimiter({ max: 8, windowMs: 15 * 60e3 }), lookup: auth.createLimiter({ max: 10, windowMs: 15 * 60e3 }) };
+  const lim = { check: auth.createLimiter({ max: 40, windowMs: 15 * 60e3 }), form: auth.createLimiter({ max: 8, windowMs: 60 * 60e3 }), login: auth.createLimiter({ max: 8, windowMs: 15 * 60e3 }), lookup: auth.createLimiter({ max: 10, windowMs: 15 * 60e3 }), account: auth.createLimiter({ max: 20, windowMs: 15 * 60e3 }), hit: auth.createLimiter({ max: 60, windowMs: 60e3 }) };
   const audit = (d, user, action, detail, ref = null) => { d.audit.push({ at: now(), user, action, detail, ref }); if (d.audit.length > 2000) d.audit.splice(0, d.audit.length - 2000); };
   const custCookie = (secure, token, maxAge) => `ayvo_kunde=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 
@@ -278,14 +280,18 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
   const molliePublicBase = /^https:\/\//.test(baseUrl) && !/localhost|127\.0\.0\.1/.test(baseUrl);
   async function mollieStart(order) {
     const redirectUrl = `${baseUrl}/bestellung/${encodeURIComponent(order.number)}?t=${encodeURIComponent(order.viewToken)}&mollie=1`;
+    const mollie = mollieNow(); if (!mollie) throw new Error('Mollie ist nicht eingerichtet');
     const pay = await mollie.create({ amount: order.total, description: `AYVO Bestellung ${order.number}`, redirectUrl, webhookUrl: molliePublicBase ? `${baseUrl}/api/mollie/webhook` : undefined, metadata: { order: order.number } });
     db.tx(d => { const o = d.orders.find(y => y.id === order.id); o.mollie = { id: pay.id, status: pay.status, mode: pay.mode }; o.history.push({ at: now(), by: 'System', change: `Mollie-Zahlung gestartet (${pay.id})` }); });
     return pay.checkoutUrl;
   }
   async function mollieSync(order) {
+    const mollie = mollieNow();
     if (!mollie || !order.mollie || !order.mollie.id || order.paymentStatus === 'bezahlt') return;
     const pay = await mollie.get(order.mollie.id);
     if (!pay || (pay.metadata && pay.metadata.order !== order.number)) return;
+    // Betrag prüfen: „bezahlt“ zählt nur, wenn auch die ganze Summe bezahlt wurde
+    if (pay.status === 'paid' && pay.amount && (pay.amount.currency !== 'EUR' || Number(pay.amount.value) + 0.005 < order.total)) { log('Mollie: Betrag passt nicht zu', order.number); return; }
     applyMollieStatus(order.id, pay.status, 'Mollie');
   }
   function applyMollieStatus(orderId, status, by) {
@@ -304,7 +310,12 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
 
   async function publicRoutes(c) {
     const { p, M, json, fail, readJson, req } = c; const d = db.data; let m;
-    if (p === '/api/hit' && M === 'POST') { const b = await readJson(req); db.tx(dd => hit(dd, V.str(b.path, 200))); return json(c.res, 200, { ok: true }), true; }
+    if (p === '/api/hit' && M === 'POST') {
+      const b = await readJson(req); const path = V.str(b.path, 200);
+      // Jeder Aufruf schreibt auf die Festplatte -> Bremse, und nur echte Seiten zählen
+      if (!lim.hit.blocked(c.ip) && c.isPage(path.replace(/[?#].*$/, ''))) { lim.hit.hit(c.ip); db.tx(dd => hit(dd, path)); }
+      return json(c.res, 200, { ok: true }), true;
+    }
     if (p === '/api/offers/check' && M === 'POST') {
       if (lim.check.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Versuche. Bitte in ein paar Minuten noch einmal.'), true;
       const b = await readJson(req);
@@ -343,9 +354,10 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
     }
     if (p === '/api/orders/lookup' && M === 'POST') {
       if (lim.lookup.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Versuche. Bitte in 15 Minuten noch einmal.'), true;
-      const b = await readJson(req);
+      const b = await readJson(req); const who = lc(b.email).slice(0, 200);
+      if (lim.lookup.blocked(c.ip) || lim.lookup.blocked('m:' + who)) return fail(c.res, 429, 'Zu viele Versuche. Bitte in 15 Minuten noch einmal.'), true;
       const o = d.orders.find(x => x.number === V.str(b.number, 20).toUpperCase());
-      if (!o || lc(o.customer.email) !== lc(b.email)) { lim.lookup.hit(c.ip); return fail(c.res, 404, 'Keine Bestellung mit dieser Nummer und E-Mail gefunden.'), true; }
+      if (!o || lc(o.customer.email) !== who) { lim.lookup.hit(c.ip); lim.lookup.hit('m:' + who); return fail(c.res, 404, 'Keine Bestellung mit dieser Nummer und E-Mail gefunden.'), true; }
       return json(c.res, 200, { number: o.number, t: o.viewToken }), true;
     }
     if ((m = p.match(/^\/api\/orders\/([\w-]+)\/(return|pay|mollie)$/)) && M === 'POST') {
@@ -366,12 +378,13 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
       }
       if (m[2] === 'pay') {
         if (o.paymentMethod !== 'mollie' || o.paymentStatus === 'bezahlt') throw new V.BadRequest('Für diese Bestellung ist keine Online-Zahlung offen.');
-        if (!mollie) return json(c.res, 200, { client: true }), true;
+        if (!mollieNow()) { if (mollieClient) return json(c.res, 200, { client: true }), true; throw new V.BadRequest('Online-Zahlung ist gerade nicht eingerichtet. Bitte schreib uns.', 503); }
         try { return json(c.res, 200, { checkoutUrl: await mollieStart(o) }), true; }
         catch (e) { log('Mollie:', e.message); return fail(c.res, 502, 'Mollie ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.'), true; }
       }
       // m[2] === 'mollie': nur Netlify/HTML (Zahlung läuft über die Netlify-Funktion, alles im Browser)
-      if (mollie) return fail(c.res, 403, 'Nicht erlaubt.'), true;
+      // Auf dem echten Server NIE: sonst könnte sich jeder Kunde selbst auf „bezahlt“ setzen (Lücke bis 8.9)
+      if (!mollieClient) return fail(c.res, 403, 'Nicht erlaubt.'), true;
       db.tx(dd => {
         const x = dd.orders.find(y => y.id === o.id);
         if (b.id && /^tr_\w+$/.test(b.id)) { x.mollie = { ...(x.mollie || {}), id: b.id, status: x.mollie && x.mollie.status || 'open' }; }
@@ -383,7 +396,7 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
       // Mollie schickt nur die Zahlungs-ID. Den Status holen wir selbst ab (so kann niemand etwas vortäuschen).
       const raw = await c.readBody(req, 4000); const id = new URLSearchParams(raw.toString('utf8')).get('id') || '';
       const o = /^tr_\w+$/.test(id) ? d.orders.find(x => x.mollie && x.mollie.id === id) : null;
-      if (o && mollie) { try { await mollieSync(o); } catch (e) { log('Mollie-Webhook:', e.message); } }
+      if (o && mollieNow()) { try { await mollieSync(o); } catch (e) { log('Mollie-Webhook:', e.message); } }
       c.res.writeHead(200, { 'Content-Type': 'text/plain' }); c.res.end('ok'); return true;
     }
     if (p === '/api/warranty' && M === 'POST') {
@@ -409,6 +422,7 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
         if (lim.form.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Anfragen. Bitte später noch einmal.'), true;
         const b = await readJson(req);
         const email = V.email(b.email); const name = V.str(b.name, 80, { required: true, name: 'Name' });
+        if (lim.form.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Anfragen. Bitte später noch einmal.'), true;
         const pw = String(b.password || ''); if (pw.length < 8) throw new V.BadRequest('Das Passwort braucht mindestens 8 Zeichen.'); if (pw.length > 200) throw new V.BadRequest('Passwort zu lang.');
         if (d.customers.some(x => lc(x.email) === lc(email))) throw new V.BadRequest('Mit dieser E-Mail gibt es schon ein Konto. Bitte anmelden.');
         lim.form.hit(c.ip);
@@ -420,8 +434,10 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
       if (p === '/api/account/login' && M === 'POST') {
         if (lim.login.blocked(c.ip)) return fail(c.res, 429, 'Zu viele Fehlversuche. Bitte in 15 Minuten noch einmal.'), true;
         const b = await readJson(req);
-        const cust = d.customers.find(x => lc(x.email) === lc(b.email));
-        if (!cust || !auth.verifyPassword(String(b.password || ''), cust.passwordHash)) { lim.login.hit(c.ip); return fail(c.res, 401, 'E-Mail oder Passwort stimmt nicht.'), true; }
+        const mail = lc(b.email).slice(0, 200);
+        if (lim.login.blocked(c.ip) || lim.account.blocked(mail)) return fail(c.res, 429, 'Zu viele Fehlversuche. Bitte in 15 Minuten noch einmal.'), true;
+        const cust = d.customers.find(x => lc(x.email) === mail);
+        if (!auth.verifyLogin(String(b.password || '').slice(0, 500), cust)) { lim.login.hit(c.ip); lim.account.hit(mail); return fail(c.res, 401, 'E-Mail oder Passwort stimmt nicht.'), true; }
         const t = crypto.randomBytes(32).toString('base64url');
         db.tx(dd => { dd.customerSessions = dd.customerSessions.filter(s => s.expiresAt > Date.now()); dd.customerSessions.push({ id: sha(t), customerId: cust.id, expiresAt: Date.now() + CUST_HOURS * 3600e3 }); });
         return json(c.res, 200, { ok: true }, { 'Set-Cookie': custCookie(c.secure, t, CUST_HOURS * 3600) }), true;
@@ -448,7 +464,7 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
 
   /* Zusätze zur Bestellansicht für Kunden */
   async function orderView(o) {
-    if (mollie && o.mollie && o.paymentStatus !== 'bezahlt') { try { await mollieSync(o); } catch (e) { log('Mollie:', e.message); } o = db.data.orders.find(x => x.id === o.id); }
+    if (mollieNow() && o.mollie && o.paymentStatus !== 'bezahlt') { try { await mollieSync(o); } catch (e) { log('Mollie:', e.message); } o = db.data.orders.find(x => x.id === o.id); }
     const d = db.data;
     return {
       status: o.status, tracking: o.tracking || null, reductions: o.reductions || [], giftUsed: o.giftUsed || null, discount: o.discount || null,
@@ -499,7 +515,8 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
       // Komplette Sicherung als Datei – ohne geheime Schlüssel und ohne Logins
       if (!['owner', 'admin'].includes(c.user.role)) return fail(c.res, 403, 'Nur Inhaber und Admins dürfen Sicherungen machen.'), true;
       const out = JSON.parse(JSON.stringify(d));
-      delete out.paymentSecrets; delete out.sessions; delete out.customerSessions; delete out.idempotency;
+      // 8.10: auch der EmailJS-Schlüssel und die Team-Logins (Passwort-Hashes) bleiben auf dem Server
+      delete out.paymentSecrets; delete out.mailSecrets; delete out.users; delete out.startHashApplied; delete out.sessions; delete out.customerSessions; delete out.idempotency;
       out.backupAt = now(); out.backupOf = 'AYVO Shop';
       db.tx(dd => audit(dd, who, 'backup', 'Sicherung heruntergeladen'));
       return json(c.res, 200, out), true;
@@ -510,10 +527,12 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
       const x = b && b.data;
       if (!x || x.backupOf !== 'AYVO Shop' || !Array.isArray(x.products) || !Array.isArray(x.categories) || !x.settings) return fail(c.res, 400, 'Das ist keine AYVO-Sicherung.'), true;
       db.tx(dd => {
-        const keep = { paymentSecrets: dd.paymentSecrets, sessions: dd.sessions, customerSessions: [], users: Array.isArray(x.users) && x.users.length ? x.users : dd.users };
+        // Logins + Schlüssel kommen nie aus der Datei: eine untergeschobene Sicherung kann keinen Zugang anlegen
+        const keep = { paymentSecrets: dd.paymentSecrets, mailSecrets: dd.mailSecrets, sessions: dd.sessions, customerSessions: [], users: dd.users, startHashApplied: dd.startHashApplied };
         for (const k of Object.keys(dd)) delete dd[k];
         Object.assign(dd, x, keep);
         delete dd.backupAt; delete dd.backupOf;
+        dd.media = (Array.isArray(dd.media) ? dd.media : []).filter(m => m && /^[\w-]+\.(jpg|png|webp)$/.test(m.file || ''));   // keine fremden Datei-Pfade
         migrate(dd);
         if (!dd.users.some(u => u.id === c.user.id)) dd.users.push(c.user); // wer einspielt, bleibt drin
         audit(dd, who, 'backup.eingespielt', `Sicherung vom ${String(x.backupAt || '').slice(0, 10)} eingespielt`);
@@ -675,7 +694,11 @@ function createExtras({ db, baseUrl, mollie, log, notifier = null }) {
       db.tx(dd => { for (const k of keys) { if (!b.force && dd.settings.legal[k] && !/^\[Platzhalter/.test(dd.settings.legal[k])) continue; dd.settings.legal[k] = T[k]; done.push(k); } audit(dd, who, 'rechtstexte.vorlage', `Vorlage eingefügt: ${done.join(', ') || 'keine (schon ausgefüllt)'}`); });
       return json(c.res, 200, { ok: true, done }), true;
     }
-    if (p === '/export' && M === 'GET') return json(c.res, 200, exportData(d)), true;
+    if (p === '/export' && M === 'GET') {
+      // Nur für die Netlify-Version. Der echte Server gibt keine Passwort-Hashes und Gutschein-Codes heraus.
+      const out = exportData(d); if (!c.demo) { out.users = []; out.giftcards = []; }
+      return json(c.res, 200, out), true;
+    }
     if (p === '/users' && M === 'GET') return json(c.res, 200, { roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, v.label])), users: d.users.map(u => ({ id: u.id, username: u.username, role: u.role, createdAt: u.createdAt })) }), true;
     if ((p === '/users' && M === 'POST') || ((m = p.match(/^\/users\/([\w-]+)$/)) && (M === 'PUT' || M === 'DELETE'))) {
       const me = c.user; if (!['owner', 'admin'].includes(me.role)) return fail(c.res, 403, 'Nur Inhaber und Admins dürfen Mitarbeiter verwalten.'), true;

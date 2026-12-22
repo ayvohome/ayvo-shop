@@ -1,4 +1,4 @@
-# AYVO Shop (Version 8.9)
+# AYVO Shop (Version 8.10)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -7,6 +7,16 @@ geschütztes **Team-Panel unter `/team`**.
 > **Hinweis:** Preise und Angaben vor dem Start im Team-Panel prüfen.
 
 ---
+
+## 8.10 = Sicherheits-Update (22.12.)
+- **`/api/settings` gibt es nicht mehr** (404). Der Shop lädt `/api/shop/start` mit nur dem, was er zum Anzeigen braucht. Nicht mehr öffentlich in den Shop-Daten: EmailJS-Daten, Mail-Texte, Bankdaten, Discord-Server-ID, interne Adressen, Kontaktdaten. Impressum und Kontakt lädt der Shop erst auf der jeweiligen Seite (die müssen öffentlich sein).
+- **EmailJS:** Die IDs bekommt nur noch der Browser, der gerade selbst bestellt hat, und nur bis die Bestätigung verschickt ist.
+- **Zahlung:** Der Status kommt nur noch vom Team oder von Mollie, und Mollie muss den vollen Betrag melden.
+- **Stabilität:** Kaputte Anfragen können den Server nicht mehr beenden, langsame werden gekappt, zu viele gebremst.
+- **Bremsen gelten pro Besucher:** Der Server erkennt hinter dem Proxy die echte Adresse (`X-Forwarded-For`, nur vom internen Netz).
+- **Sicherung:** ohne Team-Zugänge und EmailJS-Schlüssel. Beim Einspielen bleiben die aktuellen Zugänge.
+- **Behoben:** „Einstellungen speichern“ hat Shop-Status und Firmendaten gelöscht.
+- **Tests:** `test/security.test.js` spielt die Angriffe nach. Neues Feld in `shopStart()` (src/app.js)? Dann schlägt der Test an, denn dort ist alles für jeden sichtbar.
 
 ## 8.6 = Community-Zahlen von der Ayvo-API (18.12.)
 - Mitglieder, gerade online und „im Sprachkanal“ kommen jetzt von `https://api.ayvo-home.eu/v1/public/stats`.
