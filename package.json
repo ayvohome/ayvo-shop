@@ -1,13 +1,13 @@
 {
   "name": "ayvo-shop",
-  "version": "8.11.0",
+  "version": "8.12.0",
   "private": true,
   "description": "AYVO Store – Onlineshop für das AYVO Smart-Home-System mit Team-Panel",
   "main": "server.js",
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/api.test.js test/netlify-mollie.test.js test/notify.test.js test/community.test.js test/security.test.js",
+    "test": "node --test test/api.test.js test/netlify-mollie.test.js test/notify.test.js test/community.test.js test/security.test.js test/panel.test.js",
     "check": "node scripts/check.js",
     "netlify": "node scripts/build-netlify.js",
     "html": "node scripts/build-html.js"

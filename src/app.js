@@ -17,6 +17,7 @@ const Extras = require('./extras');
 const Legal = require('./legal');
 const Notify = require('./notify');
 const { createMollie } = require('./mollie');
+const { createZentrale } = require('./zentrale');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary' };
@@ -24,7 +25,18 @@ const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const SITE_PAGES = /^\/($|store(\/[\w-]+)?$|produkt\/[\w-]+$|warenkorb$|kasse$|bestellung\/[\w-]+$|ueber-ayvo$|hilfe$|kontakt$|suche$|rechtliches\/[\w-]+$|konto$|bestellstatus$|garantie$|kompatibel$|datenschutz-faq$|en(\/.*)?$)/;
 
-function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, mailer = null, mollie = undefined, demo = false, mailEnv = {} }) {
+/* 8.12: Was das zentrale Ayvo-Panel hier darf (Rolle Admin). Alles andere bleibt zu: Mitarbeiter, Passwörter,
+   Zahlungsdaten, Mail-Schlüssel, Sicherung und Zurücksetzen gehen nur im Team-Panel des Shops selbst. */
+const PANEL_DARF = [
+  ['GET', /^\/(dashboard|sales|stats|shop|products|categories|orders|orders\/[\w-]+|messages|discounts|reviews|returns|audit)$/],
+  ['PUT', /^\/(shop|(products|orders|messages|discounts|reviews|returns)\/[\w-]+)$/],
+  ['POST', /^\/(products|products\/[\w-]+\/duplicate|discounts|orders\/[\w-]+\/(notes|tracking))$/],
+  ['DELETE', /^\/discounts\/[\w-]+$/],
+];
+
+function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, mailer = null, mollie = undefined, demo = false, mailEnv = {}, panelKey = '' }) {
+  const zentrale = createZentrale({ ziel: 'shop', schluessel: panelKey });
+  const panelLimiter = auth.createLimiter({ max: 20, windowMs: 15 * 60e3 });
   const secureCookie = baseUrl.startsWith('https');
   // Version 6: Datenformat erweitern (Rabatte, Gutscheine, Konten …) – schadet nie, wenn schon da
   Extras.migrate(db.data);
@@ -70,6 +82,7 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
   }
   const fail = (res, status, error, extra) => json(res, status, { error }, extra);
   function readBody(req, limit = 1e6) {
+    if (req.rohBody) return Promise.resolve(req.rohBody);
     return new Promise((resolve, reject) => {
       const chunks = []; let size = 0;
       req.on('data', c => { size += c.length; if (size > limit) { reject(new V.BadRequest('Anfrage ist zu groß.', 413)); req.destroy(); } else chunks.push(c); });
@@ -265,6 +278,31 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
     return { ...s, token };
   }
 
+  /* ---------------- Zentrales Panel (8.12) ---------------- */
+  async function panelZugang(req, res, p) {
+    const key = ip(req);
+    if (panelLimiter.blocked(key)) { fail(res, 429, 'Zu viele ungültige Anfragen.'); return null; }
+    req.rohBody = await readBody(req);
+    const z = zentrale.pruefe(req, req.rohBody);
+    if (!z) { panelLimiter.hit(key); fail(res, 401, 'Die Unterschrift vom zentralen Panel stimmt nicht.'); return null; }
+    if (!PANEL_DARF.some(([m, re]) => m === req.method && re.test(p.slice('/api/team'.length)))) { fail(res, 403, 'Das geht nur direkt im Team-Panel des Shops.'); return null; }
+    return { user: { id: 'zentrale', username: 'zentrale:' + z.nutzer, role: 'admin' }, session: {}, token: null };
+  }
+  /* Knopf "Öffnen" im Panel: gültiges Ticket = Inhaber-Sitzung für 1 Stunde */
+  async function panelTicket(req, res) {
+    const key = ip(req);
+    if (panelLimiter.blocked(key)) return fail(res, 429, 'Zu viele Versuche.');
+    const b = new URLSearchParams((await readBody(req, 5000)).toString('utf8'));
+    const z = zentrale.pruefeTicket(b.get('ticket'));
+    const owner = db.data.users.find(u => u.role === 'owner');
+    if (!z || !owner) { panelLimiter.hit(key); return fail(res, 403, 'Der Link ist abgelaufen. Bitte im zentralen Panel noch einmal auf Öffnen klicken.'); }
+    const { token } = auth.createSession(db, owner.id, 1);
+    db.tx(d => audit(d, 'zentrale:' + z.nutzer, 'login', 'Über das zentrale Panel angemeldet'));
+    // Eigene Seite statt 302: erst die Weiterleitung von hier aus schickt das SameSite=Strict-Cookie mit
+    res.writeHead(200, headers({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookie(token, 3600, isHttps(req)) }));
+    res.end('<!doctype html><html lang="de"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/team/"><title>AYVO</title><p>Du wirst angemeldet. <a href="/team/">Weiter</a></p></html>');
+  }
+
   /* =====================================================================
      ROUTER
      ===================================================================== */
@@ -416,10 +454,12 @@ function createApp({ db, baseUrl = 'http://localhost:3000', log = console.log, m
 
       /* ---------- Team: geschützte API ---------- */
       if (p.startsWith('/api/team/')) {
-        const s = requireTeam(req, res); if (!s) return;
+        const s = zentrale.gemeint(req) ? await panelZugang(req, res, p) : requireTeam(req, res); if (!s) return;
         return await teamApi(req, res, url, s);
       }
       if (p.startsWith('/api/')) return fail(res, 404, 'Nicht gefunden.');
+
+      if (p === '/team/zentrale' && M === 'POST') return await panelTicket(req, res);
 
       /* ---------- Dateien ---------- */
       if (M !== 'GET' && M !== 'HEAD') return fail(res, 405, 'Methode nicht erlaubt.');

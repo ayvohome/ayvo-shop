@@ -1,4 +1,4 @@
-# AYVO Shop (Version 8.11)
+# AYVO Shop (Version 8.12)
 
 Ein echter kleiner Online-Shop für das **AYVO Smart-Home-Display** und Zubehör:
 Konfigurator, Warenkorb, Kasse mit **Mollie**, Rabattcodes, Kundenkonto und ein
@@ -7,6 +7,12 @@ geschütztes **Team-Panel unter `/team`**.
 > **Hinweis:** Preise und Angaben vor dem Start im Team-Panel prüfen.
 
 ---
+
+## 8.12 = Zentrales Ayvo-Panel (26.12.)
+- Bestellungen, Produkte, Nachrichten, Rabattcodes und Shop-Status lassen sich zusätzlich im zentralen Ayvo-Panel bearbeiten. Beide arbeiten auf denselben Daten, deshalb ist alles sofort überall gleich.
+- **Sicher:** Das Panel unterschreibt jede Anfrage (Ed25519). Hier liegt in `panel-schluessel.json` nur der öffentliche Schlüssel, der darf im Repo stehen. Jede Unterschrift gilt 60 Sekunden, einmal, nur für diesen Shop. Leerer Schlüssel = Verbindung aus.
+- Mitarbeiter, Zahlungsdaten, Mail-Schlüssel und Sicherung bleiben für das Panel gesperrt (`PANEL_DARF` in `src/app.js`).
+- Prüfung in `src/zentrale.js`, Tests in `test/panel.test.js`.
 
 ## 8.11 = Punkte aus dem Re-Scan (22.12.)
 - **Kontaktformular:** Jeder Versuch zählt (max. 6 in 10 Minuten, 5 Nachrichten pro Stunde und Besucher). Ein ausgefülltes Honeypot-Feld gibt 400 statt still „ok“.

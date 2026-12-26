@@ -36,13 +36,13 @@ function passwordProblems(pw) {
    dessen SHA-256-Hash. So hilft ein geklauter Datenbank-Stand nicht. */
 const SESSION_HOURS = 8;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-function createSession(db, userId) {
+function createSession(db, userId, hours = SESSION_HOURS) {
   const token = crypto.randomBytes(32).toString('base64url');
   const csrf = crypto.randomBytes(24).toString('base64url');
   const now = Date.now();
   db.tx(d => {
     d.sessions = d.sessions.filter(s => s.expiresAt > now);       // abgelaufene aufräumen
-    d.sessions.push({ id: sha(token), userId, csrf, createdAt: now, expiresAt: now + SESSION_HOURS * 3600e3 });
+    d.sessions.push({ id: sha(token), userId, csrf, createdAt: now, expiresAt: now + hours * 3600e3 });
   });
   return { token, csrf };
 }

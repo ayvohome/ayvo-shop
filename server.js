@@ -65,7 +65,10 @@ if (mailer) console.log('  ✓ Bestellbestätigung per E-Mail ist an (Resend).')
 // Mollie-Key aus .env hat Vorrang; sonst gilt der Key aus dem Team-Panel
 const mollieEnv = process.env.MOLLIE_API_KEY ? createMollie(process.env.MOLLIE_API_KEY) : null;
 const mailEnv = { RESEND_API_KEY: process.env.RESEND_API_KEY, MAIL_FROM: process.env.MAIL_FROM, MAIL_REPLY_TO: process.env.MAIL_REPLY_TO, MAIL_TEAM: process.env.MAIL_TEAM, EMAILJS_PRIVATE_KEY: process.env.EMAILJS_PRIVATE_KEY };
-const app = createApp({ db, baseUrl: BASE_URL, mailer, mollie: mollieEnv || undefined, mailEnv });
+// Öffentlicher Schlüssel vom zentralen Panel (kein Geheimnis). Leer = Panel darf nichts.
+let panelKey = process.env.AYVO_PANEL_KEY || '';
+try { panelKey = panelKey || JSON.parse(fs.readFileSync(path.join(__dirname, 'panel-schluessel.json'), 'utf8')).oeffentlich || ''; } catch { }
+const app = createApp({ db, baseUrl: BASE_URL, mailer, mollie: mollieEnv || undefined, mailEnv, panelKey });
 const server = http.createServer((req, res) => {
   // Sicherheitsnetz: ein Fehler bei EINER Anfrage darf nie den ganzen Shop beenden
   Promise.resolve(app.handle(req, res)).catch(e => { console.log('Fehler:', e && e.message); try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Fehler'); } catch { } });
